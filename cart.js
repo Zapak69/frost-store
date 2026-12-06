@@ -86,7 +86,7 @@
   function thumb(cape) {
     const el = document.createElement('div');
     el.className = 'cart-item-thumb';
-    el.style.backgroundImage = 'url("' + Store.capesBase + String(cape.file).split('/').map(encodeURIComponent).join('/') + '")';
+    el.style.backgroundImage = 'url("' + Store.capeFileUrl(cape) + '")';
     return el;
   }
 

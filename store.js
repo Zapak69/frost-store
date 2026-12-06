@@ -41,6 +41,10 @@
   const CAPES_JSON_URL = 'https://cdn.frostclient.eu/launcher/capes/capes.json';
   const COLLECTIONS_JSON_URL = 'https://cdn.frostclient.eu/launcher/capes/collections.json';
   const CAPES_BASE = 'https://cdn.frostclient.eu/launcher/capes/';
+  function capeFileUrl(cape, file) {
+    const f = file || (cape && cape.file);
+    return CAPES_BASE + String(f).split('/').map(encodeURIComponent).join('/') + (cape && cape.rev ? '?v=' + encodeURIComponent(cape.rev) : '');
+  }
   const DISCORD_CLIENT_ID = '1512834635640475898';
   const REDIRECT_URI_STORE = 'https://store.frostclient.eu';
   const JOIN_KEY = 'frostStoreJoinServer';
@@ -642,7 +646,7 @@
   function cartPopThumb(cape) {
     const el = document.createElement('div');
     el.className = 'cart-pop-thumb';
-    el.style.backgroundImage = 'url("' + CAPES_BASE + String(cape.file).split('/').map(encodeURIComponent).join('/') + '")';
+    el.style.backgroundImage = 'url("' + capeFileUrl(cape) + '")';
     return el;
   }
 
@@ -893,7 +897,7 @@
   function analyzeCapeColors(cape) {
     const override = cape.store && Array.isArray(cape.store.colors) ? cape.store.colors.map(String) : null;
     if (override && override.length) return Promise.resolve(override);
-    const url = CAPES_BASE + String(cape.file).split('/').map(encodeURIComponent).join('/');
+    const url = capeFileUrl(cape);
     return fetch(url, { cache: 'force-cache' })
       .then(function (r) {
         if (!r.ok) throw new Error('http_' + r.status);
@@ -1083,6 +1087,7 @@
     apiUrl: STORE_API_URL,
     capesJsonUrl: CAPES_JSON_URL,
     capesBase: CAPES_BASE,
+    capeFileUrl: capeFileUrl,
     loadToken: loadToken,
     clearAuth: clearAuth,
     startLogin: startLogin,
@@ -1207,7 +1212,7 @@
     capes.slice(0, 6).forEach(function (c) {
       const t = document.createElement('span');
       t.className = 'collection-showcase-cape';
-      if (c.mature !== true) t.style.backgroundImage = 'url("' + CAPES_BASE + String(c.file).split('/').map(encodeURIComponent).join('/') + '")';
+      if (c.mature !== true) t.style.backgroundImage = 'url("' + capeFileUrl(c) + '")';
       row.appendChild(t);
     });
     return row;
@@ -1281,7 +1286,7 @@
     capes.slice(0, 5).forEach(function (c) {
       const t = document.createElement('span');
       t.className = 'collection-thumb';
-      if (c.mature !== true) t.style.backgroundImage = 'url("' + CAPES_BASE + String(c.file).split('/').map(encodeURIComponent).join('/') + '")';
+      if (c.mature !== true) t.style.backgroundImage = 'url("' + capeFileUrl(c) + '")';
       thumbs.appendChild(t);
     });
     body.appendChild(thumbs);
@@ -1369,8 +1374,8 @@
     return previewViewer;
   }
 
-  function fetchCapeObjectUrl(file) {
-    return fetch(CAPES_BASE + encodeURIComponent(file), { cache: 'force-cache' })
+  function fetchCapeObjectUrl(cape) {
+    return fetch(capeFileUrl(cape), { cache: cape && cape.rev ? 'force-cache' : 'no-cache' })
       .then(function (r) {
         if (!r.ok) throw new Error('http_' + r.status);
         return r.blob();
@@ -1381,12 +1386,12 @@
   }
 
   function renderCapePreview(cape) {
-    const key = cape.file;
+    const key = cape.file + '|' + (cape.rev || '');
     if (previewCache[key]) return previewCache[key];
     const viewer = getPreviewViewer();
     if (!viewer) return Promise.reject(new Error('no_viewer'));
     const job = previewQueue.catch(function () {}).then(function () {
-      return fetchCapeObjectUrl(cape.file).then(function (url) {
+      return fetchCapeObjectUrl(cape).then(function (url) {
         return viewer.loadCape(url).then(function () {
           URL.revokeObjectURL(url);
           viewer.playerObject.skin.visible = false;
@@ -1455,7 +1460,7 @@
     });
     stage.appendChild(body);
     previewWrap.appendChild(stage);
-    observeAnimatedCape(previewWrap, CAPES_BASE + String(cape.animated).split('/').map(encodeURIComponent).join('/'));
+    observeAnimatedCape(previewWrap, capeFileUrl(cape, cape.animated));
     return previewWrap;
   }
 
@@ -1465,7 +1470,7 @@
     previewWrap.className = 'cape-card-preview-wrap';
     const flat = document.createElement('div');
     flat.className = 'cape-card-preview';
-    flat.style.backgroundImage = 'url(' + CAPES_BASE + encodeURIComponent(cape.file) + ')';
+    flat.style.backgroundImage = 'url("' + capeFileUrl(cape) + '")';
     previewWrap.appendChild(flat);
     renderCapePreview(cape).then(function (dataUrl) {
       const img = document.createElement('img');
@@ -1480,7 +1485,7 @@
       if (cape.store && cape.store.preview) {
         const img = document.createElement('img');
         img.className = 'cape-card-preview-img';
-        img.src = CAPES_BASE + cape.store.preview.split('/').map(encodeURIComponent).join('/');
+        img.src = capeFileUrl(cape, cape.store.preview);
         img.alt = '';
         img.loading = 'lazy';
         previewWrap.replaceChild(img, flat);

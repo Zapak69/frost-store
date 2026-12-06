@@ -3251,3 +3251,18 @@ footer {
 .gift-link-input {
   flex: 1; min-width: 0;
 }
+
+.cape-price-pill.pill-boost {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0; border: none; background: none; border-radius: 0;
+  font-size: 15px; font-weight: 700; letter-spacing: 0;
+  color: #f47fff;
+}
+.detail-cta.cta-boost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(100deg, #f47fff, #9b59ff);
+  color: #fff;
+  text-decoration: none;
+}
+.detail-cta.cta-boost svg { width: 18px; height: 18px; flex-shrink: 0; }

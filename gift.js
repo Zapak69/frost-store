@@ -277,7 +277,7 @@
   }
 
   function fetchObjectUrl(url) {
-    return fetch(url, { cache: 'force-cache' })
+    return fetch(url, { cache: url.indexOf('?v=') !== -1 ? 'force-cache' : 'no-cache' })
       .then(function (r) {
         if (!r.ok) throw new Error('http_' + r.status);
         return r.blob();
@@ -414,7 +414,7 @@
     });
     Promise.all([
       loadInitialSkin(viewer),
-      fetchObjectUrl(Store.capesBase + encodeURIComponent(gift.cape.file)).then(function (url) {
+      fetchObjectUrl(Store.capeFileUrl(gift.cape)).then(function (url) {
         staticCapeUrl = url;
         return viewer.loadCape(url);
       })
@@ -424,7 +424,7 @@
       const hint = document.getElementById('previewHint');
       if (hint) hint.hidden = false;
       if (gift.cape.animated) {
-        decodeGifFrames(Store.capesBase + encodeURIComponent(gift.cape.animated)).then(function (frames) {
+        decodeGifFrames(Store.capeFileUrl(gift.cape, gift.cape.animated)).then(function (frames) {
           if (frames.length < 2) return;
           animFrames = frames;
           buildAnimToggle(viewer);

@@ -316,8 +316,15 @@
     return wrap;
   }
 
+  const BOOST_CAPES = ['booster_cape'];
+  const BOOST_INVITE = 'https://discord.gg/frostclient';
+  function isBoostCape() {
+    return !!cape && (BOOST_CAPES.indexOf(cape.id) !== -1 || (cape.store && cape.store.boost === true));
+  }
+
   function priceLabel() {
     const store = cape.store || {};
+    if (isBoostCape()) return { text: '1+ Discord Boost', pill: 'pill-boost', keepCase: true };
     if (store.subscription) return { text: store.subscription === 'annual' ? 'Annual Lite perk' : 'Lite perk', pill: store.subscription === 'annual' ? 'pill-annual' : 'pill-lite' };
     if (store.price === 0 || store.price === 'free') return { text: 'Free', pill: 'pill-free' };
     if (typeof store.price === 'number') {
@@ -406,6 +413,20 @@
       if (giftable()) buildGift(wrap);
       return wrap;
     }
+    if (isBoostCape()) {
+      const btn = document.createElement('a');
+      btn.className = 'detail-cta cta-boost';
+      btn.href = BOOST_INVITE;
+      btn.target = '_blank';
+      btn.rel = 'noopener';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 5 9l7 13 7-13z"/><path d="M5 9h14"/><path d="m9 9 3 13 3-13"/></svg><span>Boost Discord Server</span>';
+      wrap.appendChild(btn);
+      const note = document.createElement('div');
+      note.className = 'detail-cta-note';
+      note.textContent = 'Boost the FrostClient Discord server at least once and this cloak unlocks for as long as your boost stays active.';
+      wrap.appendChild(note);
+      return wrap;
+    }
     if (limited && limited.free) return buildLimitedCta(wrap, profile, limited);
     if (store.subscription) {
       const isAnnual = store.subscription === 'annual';
@@ -433,6 +454,20 @@
       note.className = 'detail-cta-note';
       note.textContent = 'Free cloak — no purchase needed.';
       wrap.appendChild(note);
+      return wrap;
+    }
+    if (limited && !limited.active) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-cta cta-disabled';
+      btn.disabled = true;
+      btn.textContent = 'No longer available';
+      wrap.appendChild(btn);
+      const note = document.createElement('div');
+      note.className = 'detail-cta-note';
+      note.textContent = 'This limited cloak could be bought until ' + formatDateTime(limited.until) + '.';
+      wrap.appendChild(note);
+      if (Store.inCart(cape.id)) Store.removeFromCart(cape.id);
       return wrap;
     }
     if (store.checkout) {
@@ -518,7 +553,7 @@
     } else if (price.pill) {
       const pill = document.createElement('span');
       pill.className = 'cape-price-pill ' + price.pill;
-      pill.textContent = price.text.toUpperCase();
+      pill.textContent = price.keepCase ? price.text : price.text.toUpperCase();
       priceRow.appendChild(pill);
     } else {
       const member = Store.memberPrice(cape, profile);
@@ -578,7 +613,7 @@
         if (v.id === cape.id) a.setAttribute('aria-current', 'page');
         const thumb = document.createElement('span');
         thumb.className = 'detail-variant-thumb';
-        thumb.style.backgroundImage = 'url("' + Store.capesBase + String(v.file).split('/').map(encodeURIComponent).join('/') + '")';
+        thumb.style.backgroundImage = 'url("' + Store.capeFileUrl(v) + '")';
         a.appendChild(thumb);
         const name = document.createElement('span');
         name.className = 'detail-variant-name';
@@ -765,7 +800,7 @@
 
   function startCapeAnimation(viewer) {
     if (!cape.animated) return;
-    decodeGifFrames(Store.capesBase + encodeURIComponent(cape.animated)).then(function (frames) {
+    decodeGifFrames(Store.capeFileUrl(cape, cape.animated)).then(function (frames) {
       if (frames.length < 2) return;
       animFrames = frames;
       buildAnimToggle(viewer);
@@ -774,7 +809,7 @@
   }
 
   function fetchObjectUrl(url) {
-    return fetch(url, { cache: 'force-cache' })
+    return fetch(url, { cache: url.indexOf('?v=') !== -1 ? 'force-cache' : 'no-cache' })
       .then(function (r) {
         if (!r.ok) throw new Error('http_' + r.status);
         return r.blob();
@@ -806,7 +841,7 @@
     });
     Promise.all([
       loadInitialSkin(viewer),
-      fetchObjectUrl(Store.capesBase + encodeURIComponent(cape.file)).then(function (url) {
+      fetchObjectUrl(Store.capeFileUrl(cape)).then(function (url) {
         staticCapeUrl = url;
         return viewer.loadCape(url);
       })
