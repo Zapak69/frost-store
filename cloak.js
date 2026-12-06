@@ -419,7 +419,7 @@
       btn.href = BOOST_INVITE;
       btn.target = '_blank';
       btn.rel = 'noopener';
-      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 5 9l7 13 7-13z"/><path d="M5 9h14"/><path d="m9 9 3 13 3-13"/></svg><span>Boost Discord Server</span>';
+      btn.textContent = 'Boost Discord Server';
       wrap.appendChild(btn);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
