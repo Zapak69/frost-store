@@ -439,7 +439,7 @@
       quote = data;
       if (promo && !data.promoValid) {
         setSavedPromo('');
-        showPromoMsg("That discount code isn't valid.", false);
+        showPromoMsg(data.promoError === 'not_eligible' ? 'This code only works on Winter Collection cloaks.' : "That discount code isn't valid.", false);
       } else if (data.promoCode || data.promoIgnored) {
         showPromoMsg('', false);
         promoInput.value = '';

@@ -319,7 +319,7 @@
   const BOOST_CAPES = ['booster_cape'];
   const BOOST_INVITE = 'https://discord.gg/frostclient';
   function isBoostCape() {
-    return !!cape && (BOOST_CAPES.indexOf(cape.id) !== -1 || (cape.store && cape.store.boost === true));
+    return !!cape && (BOOST_CAPES.indexOf(cape.id) !== -1 || cape.boost === true || (cape.store && cape.store.boost === true));
   }
 
   function priceLabel() {
@@ -938,7 +938,7 @@
       const catalog = Array.isArray(data) ? data : [];
       catalogAll = catalog;
       cape = catalog.find(function (c) {
-          return c.id === capeId && c.store;
+          return c.id === capeId && (c.store || c.boost === true);
       }) || null;
       if (!cape) {
         showNotFound();
