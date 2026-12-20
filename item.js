@@ -823,7 +823,7 @@
     previewPanel.appendChild(btn);
   }
 
-  const MOVES = { idle: 'Idle', hover: 'Hover', walk: 'Walk', run: 'Run', fly: 'Fly', jump: 'Jump', sit: 'Sit', lie: 'Lie down', sleep: 'Sleep', swim: 'Swim', dive: 'Dive', fall: 'Fall' };
+  const MOVES = { idle: 'Idle', hover: 'Hover', walk: 'Walk', run: 'Run', fly: 'Fly', jump: 'Jump', sit: 'Sit', lie: 'Lie down', sleep: 'Sleep', dance: 'Dance', swim: 'Swim', dive: 'Dive', fall: 'Fall' };
 
   function moveLabel(name, fly) {
     if (fly && name === 'walk') return 'Fly';
@@ -836,6 +836,7 @@
     if (!stage || !stage.names.length) return;
     const order = Object.keys(MOVES), rank = function (n) { const i = order.indexOf(n); return i === -1 ? order.length : i; };
     const names = stage.names.slice().sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); }), zoom = viewer.zoom, bar = document.createElement('div'), toggle = document.createElement('button');
+    const turn = viewer.playerObject.rotation.y, aside = stage.reach ? (stage.reach - 8) / 2 : 0;
     let alone = false;
     toggle.type = 'button';
     toggle.className = 'preview-anim-toggle';
@@ -867,7 +868,9 @@
       toggle.title = alone ? 'Show the player again' : 'Show only the pet and pick an animation';
       bar.hidden = !alone;
       skinMenuWrap.hidden = alone;
-      viewer.zoom = alone ? stage.zoom : zoom;
+      viewer.zoom = alone ? stage.zoom : Math.min(zoom, zoom * 46 / (stage.reach + 8));
+      viewer.playerObject.position.x = alone ? 0 : aside * Math.cos(turn);
+      viewer.playerObject.position.z = alone ? 0 : -aside * Math.sin(turn);
       play(alone ? names[0] : null);
     };
     toggle.addEventListener('click', function () {
@@ -883,7 +886,7 @@
     const tune = stage && Store.emoteTune(cape);
     if (!tune) return;
     const toggle = document.createElement('button');
-    let on = false, ready = false;
+    let on = false, ready = false, waiting = true;
     toggle.type = 'button';
     toggle.className = 'preview-anim-toggle';
     toggle.innerHTML = '<span>Music</span><span class="preview-anim-switch"></span>';
@@ -896,19 +899,33 @@
       stage.show(stage.move === 'walk' ? 'walk' : 'dance');
       tune.play();
     };
+    const fail = function () {
+      on = waiting = false;
+      paint();
+      toggle.disabled = true;
+      toggle.firstChild.textContent = 'Music not available here';
+    };
+    const begin = function () {
+      return tune.load().then(function () {
+        ready = true;
+        if (waiting) on = true;
+        waiting = false;
+        paint();
+        if (on && !document.hidden) play();
+      }).catch(fail);
+    };
     toggle.addEventListener('click', function () {
+      waiting = false;
       on = !on;
       paint();
-      if (!on) return tune.stop();
-      tune.load().then(function () {
-        ready = true;
-        if (on && !document.hidden) play();
-      }).catch(function () {
-          on = false;
-          paint();
-          toggle.disabled = true;
-          toggle.firstChild.textContent = 'Music not available here';
-      });
+      if (on) begin();
+      else tune.stop();
+    });
+    ['pointerup', 'touchend', 'keydown'].forEach(function (type) {
+      document.addEventListener(type, function wake(e) {
+        if (!waiting) return document.removeEventListener(type, wake, true);
+        if (!toggle.contains(e.target)) begin();
+      }, true);
     });
     document.addEventListener('visibilitychange', function () {
       if (!on || !ready) return;
@@ -917,6 +934,7 @@
     });
     paint();
     previewPanel.appendChild(toggle);
+    begin();
   }
 
   function buildEffectMoves(viewer, stage) {

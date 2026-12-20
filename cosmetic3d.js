@@ -37,7 +37,7 @@
   const ROLES = /^(idle|walk|run|fly|hover|swim|fall|dive|jump|sit|lie|sleep)$/;
 
   function playlist(piece) {
-    const anims = piece.anims || {}, calm = anims.dance || anims.idle || anims.hover || anims.fly || anims.flap;
+    const anims = piece.anims || {}, calm = piece.part === 'emote' && anims.dance || anims.idle || anims.hover || anims.fly || anims.flap;
     if (!calm) return [];
     if (piece.part !== 'pet') return [{ anim: calm, time: calm.length || 1 }];
     const rest = { anim: calm, time: (calm.length || 1) * Math.max(1, Math.round(4 / (calm.length || 1))) };
@@ -54,7 +54,7 @@
     const chosen = only && (piece.anims || {})[only];
     if (chosen && !chosen.once) return { anim: chosen, at: seconds / (chosen.length || 1) };
     if (chosen) {
-      const dance = piece.anims.dance, lead = 1.2;
+      const dance = piece.part === 'emote' && piece.anims.dance, lead = 1.2;
       if (only === 'end' && dance) {
         const t = seconds % (chosen.length + lead + 0.5);
         return t < lead ? { anim: dance, at: 1 - (lead - t) / dance.length } : { anim: chosen, at: (t - lead) / chosen.length };
@@ -210,7 +210,7 @@
   function petStage(viewer, bundle, parts, meshes) {
     const pet = parts.filter(function (p) { return p.piece.part === 'pet'; });
     if (!pet.length) return effectStage(viewer, parts, meshes);
-    const anims = pet[0].piece.anims || {}, names = Object.keys(anims), beside = Math.min(0, -PLAYER_EDGE - bounds(pet, [null], 48)[0][1]), box = names.length ? bounds(pet, names, 10) : null;
+    const anims = pet[0].piece.anims || {}, names = Object.keys(anims), calm = bounds(pet, [null], 48), beside = Math.min(0, -PLAYER_EDGE - calm[0][1]), box = names.length ? bounds(pet, names, 10) : null;
     const size = box ? Math.max(box[1][1] - box[1][0], box[0][1] - box[0][0], box[2][1] - box[2][0]) : 1;
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return viewer.playerObject.skin[n]; });
     const stage = { only: null, since: performance.now(), names: names, fly: !!(bundle.pet && bundle.pet.fly) };
@@ -223,6 +223,7 @@
       });
     };
     stage.zoom = Math.min(2, 24 / size);
+    stage.reach = -beside - calm[0][0];
     stage.show = function (name) {
       stage.only = name && anims[name] ? name : null;
       stage.since = performance.now();
