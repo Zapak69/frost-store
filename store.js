@@ -1579,10 +1579,65 @@
     return img;
   }
 
-  let tuneContext = null;
+  let tuneContext = null, shownHref = null;
+  const musicIds = new Set();
+  function loadScript(src) {
+    return new Promise(function (done, fail) {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = done;
+      s.onerror = fail;
+      document.body.appendChild(s);
+    });
+  }
+  function softOpen(url) {
+    return fetch(url.pathname, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('http_' + r.status);
+      return r.text();
+    }).then(function (text) {
+      const next = new DOMParser().parseFromString(text, 'text/html'), main = next.querySelector('main'), old = document.querySelector('main'), foot = document.querySelector('footer');
+      if (!main || !old) throw new Error('layout');
+      window.dispatchEvent(new Event('frost:leave'));
+      if (hushCard) hushCard();
+      history.pushState({ soft: true }, '', url.href);
+      shownHref = location.href;
+      document.title = next.title;
+      Object.keys(document.body.dataset).forEach(function (k) { if (k !== 'storeAuthPage') delete document.body.dataset[k]; });
+      Object.assign(document.body.dataset, next.body.dataset);
+      document.querySelectorAll('nav .active').forEach(function (n) { n.classList.remove('active'); });
+      document.querySelectorAll('nav [aria-current]').forEach(function (n) { n.removeAttribute('aria-current'); });
+      old.replaceWith(document.importNode(main, true));
+      Array.from(next.body.children).forEach(function (n) {
+        if (!n.id || /^(SCRIPT|MAIN|NAV|FOOTER)$/.test(n.tagName)) return;
+        const fresh = document.importNode(n, true), here = document.getElementById(n.id);
+        if (here) here.replaceWith(fresh);
+        else document.body.insertBefore(fresh, foot && foot.parentNode === document.body ? foot.nextSibling : null);
+      });
+      window.scrollTo(0, 0);
+      const loaded = new Set(Array.from(document.scripts).map(function (s) { return s.src ? new URL(s.src, location.href).pathname : ''; }));
+      return Array.from(next.body.querySelectorAll('script[src]')).reduce(function (chain, s) {
+        const path = new URL(s.getAttribute('src'), location.href).pathname;
+        if (loaded.has(path) && !/\/item\.js$/.test(path)) return chain;
+        return chain.then(function () { return loadScript(s.getAttribute('src')); });
+      }, Promise.resolve());
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !window.history.pushState || !window.DOMParser) return;
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || !/^\/item(\.html)?$/.test(url.pathname) || !musicIds.has(url.searchParams.get('id') || '') || !document.querySelector('main')) return;
+    e.preventDefault();
+    softOpen(url).catch(function () { window.location.href = url.href; });
+  });
+  window.addEventListener('popstate', function () {
+    if (shownHref && location.href !== shownHref) window.location.reload();
+  });
   function emoteTune(cape) {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!cape.music || !Context) return null;
+    musicIds.add(cape.id);
     let track = null, source = null;
     const stop = function () {
       if (source) source.stop();

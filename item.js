@@ -927,6 +927,10 @@
         if (!toggle.contains(e.target)) begin();
       }, true);
     });
+    window.addEventListener('frost:leave', function () {
+      on = waiting = false;
+      tune.stop();
+    }, { once: true });
     document.addEventListener('visibilitychange', function () {
       if (!on || !ready) return;
       if (document.hidden) tune.stop();
@@ -1076,10 +1080,16 @@
       if (skeleton) skeleton.classList.remove('skeleton-shimmer');
     });
     window.addEventListener('resize', function () {
+      if (!viewer) return;
       const newSize = previewSize();
       viewer.setSize(newSize, newSize);
     });
   }
+
+  window.addEventListener('frost:leave', function () {
+    if (viewer && viewer.dispose) viewer.dispose();
+    viewer = null;
+  }, { once: true });
 
   if (!capeId) {
     showNotFound();
