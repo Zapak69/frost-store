@@ -2,8 +2,8 @@
   const SIZE = 160 * (window.devicePixelRatio > 1.2 ? 2 : 1);
   const DRAWN = SIZE * 2;
   const FRAME_MS = 33;
-  const LOOK = { hat: [-35, 24, 1], gloves: [-28, 18, 0.75], boots: [-38, 20, 1.35], back: [180, 0, 1], pet: [-38, 20, 1] };
-  const PIVOT = { pet: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
+  const LOOK = { hat: [-35, 24, 1], gloves: [-28, 18, 0.75], boots: [-38, 20, 1.35], back: [180, 0, 1], pet: [-38, 20, 1], effect: [-38, 24, 1] };
+  const PIVOT = { pet: [0, 0, 0], effect: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
   const VERTEX = '#version 300 es\nin vec3 pos;in vec2 uv;uniform mat3 view;uniform vec3 fit;out vec3 at;out vec2 tex;void main(){at=view*pos;tex=uv;gl_Position=vec4((at.x-fit.x)*fit.z,(at.y-fit.y)*fit.z,-at.z*0.01,1.0);}';
   const FRAGMENT = '#version 300 es\nprecision highp float;in vec3 at;in vec2 tex;uniform sampler2D map;uniform vec2 roll;uniform float lit;out vec4 color;void main(){vec4 c=texture(map,vec2(tex.x,(roll.x+clamp(tex.y,0.001,0.999))/roll.y));if(c.a<0.1)discard;vec3 n=normalize(cross(dFdx(at),dFdy(at)));color=vec4(c.rgb*(lit>0.5?1.0:0.62+0.38*abs(dot(n,vec3(-0.3479,0.7952,0.497)))),1.0);}';
   const items = new Map();
@@ -102,7 +102,7 @@
         });
         box.forEach(function (n, k) { edges[k].push(n); });
       }
-      const mid = edges.map(function (list) { return list.sort(function (a, b) { return a - b; })[12]; });
+      const mid = edges.map(function (list, k) { return list.sort(function (a, b) { return a - b; })[slot !== 'effect' ? 12 : k < 2 ? 0 : 23]; });
       model.fit = [(mid[0] + mid[2]) / 2, (mid[1] + mid[3]) / 2, 1.72 / Math.max(mid[2] - mid[0], mid[3] - mid[1], 0.001)];
       return model;
     });

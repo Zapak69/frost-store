@@ -778,6 +778,37 @@ nav.nav-scrolled {
 .preview-anim-toggle.on .preview-anim-switch::after {
   transform: translateX(13px);
 }
+.preview-moves {
+  position: absolute; top: 58px; left: 14px; right: 14px; z-index: 2;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+}
+.preview-moves[hidden] {
+  display: none;
+}
+@media (max-width: 560px) {
+  .preview-moves {
+    flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; left: 0; right: 0; padding: 0 14px; scrollbar-width: none;
+  }
+  .preview-move {
+    flex: none;
+  }
+}
+.preview-move {
+  font-family: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
+  background: rgba(0,0,0,0.55); border: 1px solid var(--border); border-radius: 980px;
+  padding: 6px 12px; cursor: pointer;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.preview-move:hover {
+  color: var(--text); border-color: var(--border-strong);
+}
+.preview-move.is-on {
+  color: #000; background: var(--store-accent); border-color: var(--store-accent);
+}
+.preview-move:focus-visible, .preview-anim-toggle:focus-visible {
+  outline: 2px solid var(--store-accent); outline-offset: 2px;
+}
 .detail-preview-skeleton {
   position: absolute;
   inset: 0;

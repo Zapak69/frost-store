@@ -1,6 +1,7 @@
 (function () {
-  const PARTS = { head: ['head', 0], body: ['body', 6], right_arm: ['rightArm', 0], left_arm: ['leftArm', 0], right_leg: ['rightLeg', 0], left_leg: ['leftLeg', 0], pet: ['body', 6] };
-  const VIEW = { hat: { turn: 0.5, zoom: 0.7 }, gloves: { turn: 0.45, zoom: 0.9 }, boots: { turn: 0.6, zoom: 0.9 }, back: { turn: Math.PI, zoom: 0.8 }, pet: { turn: 0.5, zoom: 0.75 } };
+  const PARTS = { head: ['head', 0], body: ['body', 6], right_arm: ['rightArm', 0], left_arm: ['leftArm', 0], right_leg: ['rightLeg', 0], left_leg: ['leftLeg', 0], pet: ['body', 6], effect: ['body', 6] };
+  const VIEW = { hat: { turn: 0.5, zoom: 0.7 }, gloves: { turn: 0.45, zoom: 0.9 }, boots: { turn: 0.6, zoom: 0.9 }, back: { turn: Math.PI, zoom: 0.8 }, pet: { turn: 0.5, zoom: 0.64 }, effect: { turn: 0.5, zoom: 0.72 } };
+  const PLAYER_EDGE = 9.5;
   const CORNERS = [
     [[1, 1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]],
     [[1, 1, 1], [1, 0, 1], [1, 0, 0], [1, 1, 0]],
@@ -28,9 +29,9 @@
     return [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
   }
 
-  function sample(track, at, once) {
+  function sample(track, at, once, turn) {
     const count = track.length / 3, p = once ? Math.min(1, at) * (count - 1) : at % 1 * count, i = Math.floor(p) % count, j = once ? Math.min(count - 1, i + 1) : (i + 1) % count, f = p - Math.floor(p);
-    return [0, 1, 2].map(function (a) { return track[i * 3 + a] + (track[j * 3 + a] - track[i * 3 + a]) * f; });
+    return [0, 1, 2].map(function (a) { const gap = track[j * 3 + a] - track[i * 3 + a]; return track[i * 3 + a] + (turn ? gap - 360 * Math.round(gap / 360) : gap) * f; });
   }
 
   const ROLES = /^(idle|walk|run|fly|hover|swim|fall|dive|jump|sit|lie|sleep)$/;
@@ -49,17 +50,23 @@
     return playlist(piece).reduce(function (t, s) { return t + s.time; }, 0) || 1;
   }
 
-  function playing(piece, seconds) {
+  function playing(piece, seconds, only) {
+    const chosen = only && (piece.anims || {})[only];
+    if (chosen && !chosen.once) return { anim: chosen, at: seconds / (chosen.length || 1) };
+    if (chosen) {
+      const calm = piece.anims.idle || chosen, t = seconds % (chosen.length + 0.9);
+      return t < chosen.length || calm === chosen ? { anim: chosen, at: t / chosen.length } : { anim: calm, at: (t - chosen.length) / (calm.length || 1) };
+    }
     const list = playlist(piece);
     let t = seconds % span(piece), i = 0;
     while (i < list.length - 1 && t >= list[i].time) t -= list[i++].time;
     return list.length ? { anim: list[i].anim, at: t / (list[i].anim.length || 1) } : null;
   }
 
-  function pose(piece, seconds) {
-    const now = playing(piece, seconds), anim = now && now.anim, at = now ? now.at : 0, once = !!(anim && anim.once), out = [];
+  function pose(piece, seconds, only) {
+    const now = playing(piece, seconds, only), anim = now && now.anim, at = now ? now.at : 0, once = !!(anim && anim.once), out = [];
     piece.bones.forEach(function (row, b) {
-      const spin = anim && anim.tracks[b] ? sample(anim.tracks[b], at, once) : [0, 0, 0], move = anim && anim.moves && anim.moves[b] ? sample(anim.moves[b], at, once) : null, grow = anim && anim.scales && anim.scales[b] ? sample(anim.scales[b], at, once) : null;
+      const spin = anim && anim.tracks[b] ? sample(anim.tracks[b], at, once, true) : [0, 0, 0], move = anim && anim.moves && anim.moves[b] ? sample(anim.moves[b], at, once) : null, grow = anim && anim.scales && anim.scales[b] ? sample(anim.scales[b], at, once) : null;
       const local = matrix((row[4] || 0) + spin[0], (row[5] || 0) + spin[1], (row[6] || 0) + spin[2], row.slice(1, 4), move, grow);
       out.push(row[0] >= 0 ? multiply(out[row[0]], local) : local);
     });
@@ -87,8 +94,8 @@
     return { points: points, bones: bones, uvs: uvs, index: index };
   }
 
-  function place(piece, data, seconds, target, offset) {
-    const bones = pose(piece, seconds), s = 0.5 * (piece.s || 1);
+  function place(piece, data, seconds, target, offset, only) {
+    const bones = pose(piece, seconds, only), s = 0.5 * (piece.s || 1);
     data.points.forEach(function (p, i) {
       const q = data.bones[i] >= 0 ? apply(bones[data.bones[i]], p[0], p[1], p[2]) : p;
       target[i * 3] = piece.xo - (q[0] - piece.cx) * s;
@@ -136,6 +143,49 @@
     };
     show(0);
     return { canvas: frame, show: show };
+  }
+
+  function bounds(parts, names, steps) {
+    const box = [[Infinity, -Infinity], [Infinity, -Infinity], [Infinity, -Infinity]];
+    parts.forEach(function (part) {
+      const spot = new Float32Array(part.data.points.length * 3);
+      names.forEach(function (name) {
+        const length = name ? part.piece.anims[name].length : span(part.piece);
+        for (let i = 0; i < steps; i++) {
+          place(part.piece, part.data, length * i / steps, spot, part.offset, name);
+          spot.forEach(function (v, k) {
+            box[k % 3][0] = Math.min(box[k % 3][0], v);
+            box[k % 3][1] = Math.max(box[k % 3][1], v);
+          });
+        }
+      });
+    });
+    return box;
+  }
+
+  function petStage(viewer, bundle, parts, meshes) {
+    const pet = parts.filter(function (p) { return p.piece.part === 'pet'; });
+    if (!pet.length) return null;
+    const anims = pet[0].piece.anims || {}, names = Object.keys(anims), beside = Math.min(0, -PLAYER_EDGE - bounds(pet, [null], 48)[0][1]), box = names.length ? bounds(pet, names, 10) : null;
+    const size = box ? Math.max(box[1][1] - box[1][0], box[0][1] - box[0][0], box[2][1] - box[2][0]) : 1;
+    const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return viewer.playerObject.skin[n]; });
+    const stage = { only: null, since: performance.now(), names: names, fly: !!(bundle.pet && bundle.pet.fly) };
+    const settle = function () {
+      const alone = stage.only !== null;
+      layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = !alone; });
+      meshes.forEach(function (m) {
+        if (!alone) m.position.set(beside, 0, 0);
+        else m.position.set(-(box[0][0] + box[0][1]) / 2, -3.5 - (box[1][0] + box[1][1]) / 2, -(box[2][0] + box[2][1]) / 2);
+      });
+    };
+    stage.zoom = Math.min(2, 24 / size);
+    stage.show = function (name) {
+      stage.only = name && anims[name] ? name : null;
+      stage.since = performance.now();
+      settle();
+    };
+    settle();
+    return stage;
   }
 
   function cover(pieces, part) {
@@ -204,7 +254,8 @@
         t.magFilter = t.minFilter = 1003;
         made.push(t);
       });
-      const meshes = [];
+      const meshes = [], parts = [];
+      let stage = null;
       bundle.pieces.forEach(function (piece) {
         const part = PARTS[piece.part], map = textures[piece.tex];
         if (!part || !map) return;
@@ -220,11 +271,12 @@
           const material = new Material(Object.assign({ side: 2, transparent: true, alphaTest: 0.1, map: map }, light ? { color: 0, emissive: 0xffffff, emissiveMap: map } : {}));
           const mesh = new Mesh(geometry, material);
           mesh.frustumCulled = false;
+          parts.push({ piece: piece, data: data, offset: part[1] });
           if (piece.anims || piece.flip) mesh.onBeforeRender = function () {
-            const seconds = (performance.now() - start) / 1000;
+            const only = stage && stage.only, seconds = (performance.now() - (only ? stage.since : start)) / 1000;
             if (piece.flip && strips[piece.tex].show(seconds)) map.needsUpdate = true;
             if (!piece.anims) return;
-            place(piece, data, seconds, positions.array, part[1]);
+            place(piece, data, seconds, positions.array, part[1], only);
             positions.needsUpdate = true;
             geometry.computeVertexNormals();
           };
@@ -233,11 +285,13 @@
           made.push(geometry, material);
         });
       });
+      stage = petStage(viewer, bundle, parts, meshes);
       const undo = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map(function (part) {
         const end = cover(bundle.pieces, part);
         return end === Infinity ? null : tuck(viewer.playerObject.skin[PARTS[part][0]], end);
       }).filter(Boolean);
-      return { dispose: function () {
+      return { stage: stage, dispose: function () {
+        if (stage) stage.show(null);
         undo.forEach(function (f) { f(); });
         meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); });
         made.forEach(function (m) { m.dispose(); });

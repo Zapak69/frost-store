@@ -53,7 +53,8 @@
     { slot: 'gloves', title: 'Gloves', one: 'pair of gloves', many: 'pairs of gloves', href: '/gloves' },
     { slot: 'boots', title: 'Boots', one: 'pair of boots', many: 'pairs of boots', href: '/boots' },
     { slot: 'back', title: 'Backblings', one: 'backbling', many: 'backblings', href: '/backblings' },
-    { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets' }
+    { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets' },
+    { slot: 'effect', title: 'Effects', one: 'effect', many: 'effects', href: '/effects' }
   ];
   function category(slot) {
       return CATEGORIES.find(function (c) { return c.slot === (slot || 'cloak'); }) || CATEGORIES[0];
@@ -65,7 +66,7 @@
     if (cape && cape.slot) return 'Wear it in the Wardrobe in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
     return WARDROBE_IN_ALL_VERSIONS ? 'Put it on in the Wardrobe in the game.' : 'Equip it in the Frost Launcher.';
   }
-  const KINDS = { hat: 'Hat', gloves: 'Gloves', boots: 'Boots', back: 'Backbling', pet: 'Pet' };
+  const KINDS = { hat: 'Hat', gloves: 'Gloves', boots: 'Boots', back: 'Backbling', pet: 'Pet', effect: 'Effect' };
   const RARITIES = [
     { key: 'legendary', label: 'Legendary' },
     { key: 'epic', label: 'Epic' },

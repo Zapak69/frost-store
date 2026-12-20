@@ -822,6 +822,61 @@
     previewPanel.appendChild(btn);
   }
 
+  const MOVES = { idle: 'Idle', hover: 'Hover', walk: 'Walk', run: 'Run', fly: 'Fly', jump: 'Jump', sit: 'Sit', lie: 'Lie down', sleep: 'Sleep', swim: 'Swim', dive: 'Dive', fall: 'Fall' };
+
+  function moveLabel(name, fly) {
+    if (fly && name === 'walk') return 'Fly';
+    if (fly && name === 'run') return 'Fly fast';
+    const text = MOVES[name] || name.replace(/[_-]+/g, ' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function buildPetMoves(viewer, stage) {
+    if (!stage || !stage.names.length) return;
+    const order = Object.keys(MOVES), rank = function (n) { const i = order.indexOf(n); return i === -1 ? order.length : i; };
+    const names = stage.names.slice().sort(function (a, b) { return rank(a) - rank(b) || a.localeCompare(b); }), zoom = viewer.zoom, bar = document.createElement('div'), toggle = document.createElement('button');
+    let alone = false;
+    toggle.type = 'button';
+    toggle.className = 'preview-anim-toggle';
+    toggle.innerHTML = '<span>Animations</span><span class="preview-anim-switch"></span>';
+    bar.className = 'preview-moves';
+    bar.hidden = true;
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Pet animations');
+    const play = function (name) {
+      stage.show(name);
+      Array.from(bar.children).forEach(function (b) {
+        b.classList.toggle('is-on', b.dataset.move === name);
+        b.setAttribute('aria-pressed', b.dataset.move === name ? 'true' : 'false');
+      });
+    };
+    names.forEach(function (name) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preview-move';
+      b.dataset.move = name;
+      b.textContent = moveLabel(name, stage.fly);
+      b.addEventListener('click', function () { play(name); });
+      bar.appendChild(b);
+    });
+    const paint = function () {
+      toggle.classList.toggle('on', alone);
+      toggle.setAttribute('aria-pressed', alone ? 'true' : 'false');
+      toggle.title = alone ? 'Show the player again' : 'Show only the pet and pick an animation';
+      bar.hidden = !alone;
+      skinMenuWrap.hidden = alone;
+      viewer.zoom = alone ? stage.zoom : zoom;
+      play(alone ? names[0] : null);
+    };
+    toggle.addEventListener('click', function () {
+      alone = !alone;
+      paint();
+    });
+    paint();
+    previewPanel.appendChild(bar);
+    previewPanel.appendChild(toggle);
+  }
+
   function startCapeAnimation(viewer) {
     if (!cape.animated || cape.slot) return;
     decodeGifFrames(Store.capeFileUrl(cape, cape.animated)).then(function (frames) {
@@ -878,7 +933,7 @@
         staticCapeUrl = url;
         return viewer.loadCape(url);
       })
-    ]).then(function () {
+    ]).then(function (loaded) {
       const skeleton = document.getElementById('previewSkeleton');
       if (skeleton) skeleton.remove();
       const hint = document.getElementById('previewHint');
@@ -886,6 +941,7 @@
       skinMenuWrap.hidden = false;
       updateSkinMenuState();
       if (!cape.slot) buildElytraToggle(viewer);
+      if (cape.slot === 'pet') buildPetMoves(viewer, loaded[1].stage);
       startCapeAnimation(viewer);
     }).catch(function () {
       viewerStarted = false;
