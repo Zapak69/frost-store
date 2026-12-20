@@ -17,7 +17,7 @@
 </script>
 <style>
 :root {
-  --bg: #000000; --surface: #1c1c1e; --surface2: #2c2c2e;
+  --bg: #04070c; --surface: #1c1c1e; --surface2: #2c2c2e;
   --frost-blue: #4fc8f8; --frost-deep: #1a7fc4; --frost-glow: #0a84ff;
   --text: #f5f5f7; --muted: #86868b; --border: rgba(255,255,255,0.1);
 }
@@ -71,6 +71,17 @@ h1 { font-size: clamp(20px, 3.5vw, 26px); font-weight: 700; letter-spacing: -0.3
 </head>
 <body>
 
+<div class="topo-bg">
+  <svg viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs><style>.tline{fill:none;stroke:#4fc8f8;stroke-width:1.2;}</style></defs>
+    <path class="tline" d="M-100,200 C100,180 250,240 400,200 S650,140 800,200 S1050,280 1200,220 S1400,160 1500,200"/>
+    <path class="tline" d="M-100,340 C60,320 180,380 360,340 S580,255 740,330 S980,400 1160,345 S1360,290 1500,335"/>
+    <path class="tline" d="M-100,500 C20,480 140,540 320,500 S540,405 700,490 S940,545 1120,490 S1320,440 1500,490"/>
+    <path class="tline" d="M-100,660 C-20,640 100,700 280,660 S500,560 660,645 S900,705 1080,650 S1280,598 1500,648"/>
+    <path class="tline" d="M200,100 C300,80 380,150 450,100 S600,40 700,110 S820,180 940,120 S1100,60 1200,100"/>
+    <path class="tline" d="M250,820 C350,800 430,870 500,820 S650,755 750,825 S870,895 990,835 S1150,775 1250,820"/>
+  </svg>
+</div>
 <nav>
     <a class="nav-logo" href="/"><img src="favicon.ico" alt="" class="nav-logo-icon"/><span>FROST</span> <span class="nav-logo-store">STORE</span></a>  <a class="nav-back" href="/">← Back to the Store</a>
 </nav>
@@ -79,9 +90,9 @@ h1 { font-size: clamp(20px, 3.5vw, 26px); font-weight: 700; letter-spacing: -0.3
   <div class="content">
     <div class="error-code">404</div>
     <h1>This page doesn't exist</h1>
-    <p>The page you're looking for was moved, renamed, or never existed in the first place. The cloaks are still where you left them, though.</p>
+    <p>The page you're looking for was moved, renamed, or never existed in the first place. The store is still where you left it, though.</p>
     <div class="links">
-      <a class="btn-primary" href="/">Browse Cloaks</a>
+      <a class="btn-primary" href="/">Browse the store</a>
       <a class="btn-outline" href="https://frostclient.eu">Main Website</a>
       <a class="btn-outline" href="https://discord.gg/Kn8ydsABU8" target="_blank" rel="noopener noreferrer">Discord</a>
     </div>

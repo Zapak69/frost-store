@@ -250,7 +250,7 @@
           }, 2500);
           Store.refreshProfile();
         } else {
-          limitedClaimError = LIMITED_ERROR_TEXT[data && data.error] || 'Something went wrong. Try again in a moment.';
+          limitedClaimError = Store.wording(cape, LIMITED_ERROR_TEXT[data && data.error] || 'Something went wrong. Try again in a moment.');
           if (data && data.error === 'not_signed_in') Store.clearAuth();
         }
         renderInfo(Store.getProfile());
@@ -266,7 +266,7 @@
     const note = function (text, isError) {
       const el = document.createElement('div');
       el.className = 'detail-cta-note' + (isError ? ' gift-cta-error' : '');
-      el.textContent = text;
+      el.textContent = Store.wording(cape, text);
       wrap.appendChild(el);
     };
     if (limitedClaimedFlash) {
@@ -276,7 +276,7 @@
       done.disabled = true;
       done.innerHTML = CLAIM_CHECK_ICON + '<span>Claimed</span>';
       wrap.appendChild(done);
-      note('Claimed. The cloak is now in your account and in the Frost Client Launcher.');
+      note('Claimed. It is now in your account. ' + Store.wearNote(cape));
       return wrap;
     }
     if (!limited.active) {
@@ -331,6 +331,8 @@
       const sale = store.checkout ? Store.salePrice(cape) : null;
       return { text: '€' + store.price.toFixed(2), pill: null, original: sale ? '€' + sale.original.toFixed(2) : null, percent: sale ? sale.percent : 0 };
     }
+    const planned = Store.plannedPrice(cape);
+    if (planned) return { text: '€' + planned.toFixed(2), pill: null };
     return { text: 'Coming soon', pill: 'pill-soon' };
   }
 
@@ -357,7 +359,7 @@
         Store.showToast('Your cart is full (' + Store.cartMax + ' items). Check out first.');
         return;
       }
-      if (Store.getLitePlan()) Store.showToast('Added to Saved for later. Cloaks are checked out separately from FrostClient Lite.');
+      if (Store.getLitePlan()) Store.showToast('Added to Saved for later. Cosmetics are checked out separately from FrostClient Lite.');
       paint();
     });
     Store.onCart(paint);
@@ -375,7 +377,7 @@
     wrap.appendChild(btn);
     const note = document.createElement('div');
     note.className = 'detail-cta-note';
-    note.textContent = 'Sign in with Discord, pay once and get a link to send. Your friend claims the cloak with their own Discord account, no card needed on their side.';
+    note.textContent = Store.wording(cape, 'Sign in with Discord, pay once and get a link to send. Your friend claims the cloak with their own Discord account, no card needed on their side.');
     wrap.appendChild(note);
   }
 
@@ -398,6 +400,20 @@
       btn.disabled = true;
       btn.textContent = '· · ·';
       wrap.appendChild(btn);
+      return wrap;
+    }
+    if (owned && (cape.slot || !Store.equipInLauncher)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-cta gift-cta-claimed';
+      btn.disabled = true;
+      btn.innerHTML = CLAIM_CHECK_ICON + '<span>Owned</span>';
+      wrap.appendChild(btn);
+      const note = document.createElement('div');
+      note.className = 'detail-cta-note';
+      note.textContent = Store.wearNote(cape);
+      wrap.appendChild(note);
+      if (giftable()) buildGift(wrap);
       return wrap;
     }
     if (owned) {
@@ -452,7 +468,7 @@
       wrap.appendChild(btn);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
-      note.textContent = 'Free cloak — no purchase needed.';
+      note.textContent = 'Free, no purchase needed. ' + Store.wearNote(cape);
       wrap.appendChild(note);
       return wrap;
     }
@@ -465,7 +481,7 @@
       wrap.appendChild(btn);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
-      note.textContent = 'This limited cloak could be bought until ' + formatDateTime(limited.until) + '.';
+      note.textContent = Store.wording(cape, 'This limited cloak could be bought until ') + formatDateTime(limited.until) + '.';
       wrap.appendChild(note);
       if (Store.inCart(cape.id)) Store.removeFromCart(cape.id);
       return wrap;
@@ -498,7 +514,7 @@
               Store.startLogin('store');
               return;
             }
-            Store.showToast(data && data.error === 'empty_cart' ? 'You already own this cloak.' : "Checkout couldn't start. Please try again in a moment.");
+            Store.showToast(data && data.error === 'empty_cart' ? Store.wording(cape, 'You already own this cloak.') : "Checkout couldn't start. Please try again in a moment.");
           }).catch(function () {
             btn.disabled = false;
             btn.classList.remove('is-loading');
@@ -517,7 +533,8 @@
       wrap.appendChild(row);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
-      note.textContent = loggedIn
+      if (cape.slot) note.textContent = (loggedIn ? 'Checkout is handled securely by Whop. It unlocks right after your purchase. ' : 'Sign in with Discord first so it can be linked to your account. ') + Store.wearNote(cape) + ' Other players see it if they also use Frost on 1.21.11.';
+      else note.textContent = loggedIn
         ? 'Checkout is handled securely by Whop. The cloak unlocks right after your purchase. Every player who uses Frost sees it on you.'
         : 'Sign in with Discord first so the cloak can be linked to your account. Every player who uses Frost sees it on you.';
       wrap.appendChild(note);
@@ -530,6 +547,12 @@
     btn.disabled = true;
     btn.textContent = 'Coming soon';
     wrap.appendChild(btn);
+    if (Store.comingSoon(cape)) {
+      const note = document.createElement('div');
+      note.className = 'detail-cta-note';
+      note.textContent = 'It is not on sale yet. Turn it around here and try it on your own skin.';
+      wrap.appendChild(note);
+    }
     return wrap;
   }
 
@@ -607,13 +630,13 @@
       variants.forEach(function (v) {
         const a = document.createElement('a');
         a.className = 'detail-variant' + (v.id === cape.id ? ' is-current' : '');
-        a.href = '/cloak?id=' + encodeURIComponent(v.id);
+        a.href = '/item?id=' + encodeURIComponent(v.id);
         a.title = v.name || v.id;
         a.setAttribute('aria-label', (v.name || v.id) + (v.id === cape.id ? ' (selected)' : ''));
         if (v.id === cape.id) a.setAttribute('aria-current', 'page');
         const thumb = document.createElement('span');
         thumb.className = 'detail-variant-thumb';
-        thumb.style.backgroundImage = 'url("' + Store.capeFileUrl(v) + '")';
+        Store.paintThumb(thumb, v);
         a.appendChild(thumb);
         const name = document.createElement('span');
         name.className = 'detail-variant-name';
@@ -634,17 +657,18 @@
       label.textContent = 'Part of a collection';
       const name = document.createElement('span');
       name.className = 'detail-collection-name';
-      name.textContent = (col.name || col.id) + (Store.bundleLabel(col) ? ' · ' + Store.bundleLabel(col).toLowerCase() : '') + ' →';
+      name.textContent = (col.name || col.id) + (Store.bundleLabel(col) ? ' · ' + Store.bundleLabel(col).toLowerCase() : '');
       link.appendChild(label);
       link.appendChild(name);
       info.appendChild(link);
     }
     const meta = document.createElement('div');
     meta.className = 'detail-meta';
-    const rows = [
-      ['Release date', formatDate(store.releaseDate)],
-      ['Animated', cape.animated ? 'Yes' : 'No']
-    ];
+    const rarity = Store.rarityOf(cape);
+    const rows = rarity ? [] : [['Animated', cape.animated ? 'Yes' : 'No']];
+    if (store.releaseDate) rows.unshift(['Release date', formatDate(store.releaseDate)]);
+    if (rarity) rows.unshift(['Rarity', rarity.label, 'rarity-' + rarity.key]);
+    else if (cape.slot) rows.unshift(['Type', Store.kindLabel(cape)]);
     const limitedMeta = Store.limitedInfo(cape);
     if (limitedMeta) rows.push([limitedMeta.active ? 'Available until' : 'Ended', formatDateTime(limitedMeta.until)]);
     rows.forEach(function (pair) {
@@ -654,7 +678,7 @@
       label.className = 'detail-meta-label';
       label.textContent = pair[0];
       const value = document.createElement('span');
-      value.className = 'detail-meta-value';
+      value.className = 'detail-meta-value' + (pair[2] ? ' ' + pair[2] : '');
       value.textContent = pair[1];
       row.appendChild(label);
       row.appendChild(value);
@@ -799,7 +823,7 @@
   }
 
   function startCapeAnimation(viewer) {
-    if (!cape.animated) return;
+    if (!cape.animated || cape.slot) return;
     decodeGifFrames(Store.capeFileUrl(cape, cape.animated)).then(function (frames) {
       if (frames.length < 2) return;
       animFrames = frames;
@@ -819,12 +843,16 @@
       });
   }
 
+  function previewSize() {
+      return Math.min(previewPanel.clientWidth || 460, 620);
+  }
+
   function startViewer() {
     if (viewerStarted || !cape || typeof skinview3d === 'undefined') return;
     viewerStarted = true;
     const canvas = document.createElement('canvas');
     previewPanel.appendChild(canvas);
-    const size = Math.min(previewPanel.clientWidth || 460, 620);
+    const size = previewSize();
     viewer = new skinview3d.SkinViewer({
       canvas: canvas,
       width: size,
@@ -836,12 +864,17 @@
     viewer.autoRotate = true;
     viewer.autoRotateSpeed = 0.5;
     viewer.playerObject.rotation.y = Math.PI;
+    if (cape.slot) {
+      const view = window.Cosmetic3D.view(cape.slot);
+      viewer.zoom = view.zoom;
+      viewer.playerObject.rotation.y = view.turn;
+    }
     viewer.controls.addEventListener('start', function () {
         viewer.autoRotate = false;
     });
     Promise.all([
       loadInitialSkin(viewer),
-      fetchObjectUrl(Store.capeFileUrl(cape)).then(function (url) {
+      cape.slot ? window.Cosmetic3D.load(viewer, Store.capeFileUrl(cape, 'cosmetics/' + cape.id + '.json')) : fetchObjectUrl(Store.capeFileUrl(cape)).then(function (url) {
         staticCapeUrl = url;
         return viewer.loadCape(url);
       })
@@ -852,7 +885,7 @@
       if (hint) hint.hidden = false;
       skinMenuWrap.hidden = false;
       updateSkinMenuState();
-      buildElytraToggle(viewer);
+      if (!cape.slot) buildElytraToggle(viewer);
       startCapeAnimation(viewer);
     }).catch(function () {
       viewerStarted = false;
@@ -862,7 +895,7 @@
       if (skeleton) skeleton.classList.remove('skeleton-shimmer');
     });
     window.addEventListener('resize', function () {
-      const newSize = Math.min(previewPanel.clientWidth || 460, 620);
+      const newSize = previewSize();
       viewer.setSize(newSize, newSize);
     });
   }
@@ -880,6 +913,7 @@
   });
 
   function storeVisible(c) {
+    if (Store.comingSoon(c)) return true;
     if (!c || !c.store || c.store.subscription || Store.isStoreHidden(c)) return false;
     const limited = Store.limitedInfo(c);
     return !(limited && !limited.active);
@@ -913,6 +947,8 @@
         });
         if (score > 0 && Store.isPartnerCape(cape) && Store.isPartnerCape(c)) score += 1;
         if (score > 0 && !!cape.animated === !!c.animated) score += 0.5;
+        if (cape.slot && cape.slot === c.slot) score += 5;
+        else if (cape.slot && c.slot) score += 3;
         return { cape: c, score: score, time: Store.releaseTime(c) || 0 };
       }).filter(function (x) { return x.score > 0; }).sort(function (a, b) {
           return b.score - a.score || b.time - a.time;
@@ -938,12 +974,20 @@
       const catalog = Array.isArray(data) ? data : [];
       catalogAll = catalog;
       cape = catalog.find(function (c) {
-          return c.id === capeId && (c.store || c.boost === true);
+          return c.id === capeId && (c.store || c.boost === true || Store.comingSoon(c));
       }) || null;
       if (!cape) {
         showNotFound();
         return;
       }
+      const category = Store.category(cape.slot);
+      document.getElementById('detailBack').href = category.href;
+      document.getElementById('detailBackText').textContent = 'Back to ' + category.title.toLowerCase();
+      const drop = document.querySelector('.nav-drop-btn');
+      if (drop) drop.classList.add('active');
+      document.querySelectorAll('.nav-links a').forEach(function (a) {
+          if (a.getAttribute('href') === category.href) a.classList.add('active');
+      });
       document.title = (cape.name || cape.id) + ' | Frost Store';
       renderInfo(Store.getProfile());
       Store.onProfile(function (profile) {

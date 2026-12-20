@@ -2135,8 +2135,35 @@ footer {
 .filter-check {
   display: flex; align-items: center; gap: 9px; font-size: 13.5px; cursor: pointer;
 }
+.filter-options {
+  display: grid; gap: 8px;
+}
+.filter-check-count {
+  margin-left: auto; font-size: 12.5px; color: var(--muted-dim);
+}
 .filter-check input {
-  width: 15px; height: 15px; accent-color: var(--store-accent); margin: 0;
+  --check: var(--store-accent);
+  appearance: none; -webkit-appearance: none; flex-shrink: 0;
+  width: 18px; height: 18px; margin: 0; border-radius: 6px; cursor: pointer;
+  border: 1.5px solid var(--border-strong); background: rgba(255,255,255,0.04) center / 0 no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  transition: background-color 0.15s, background-size 0.15s, border-color 0.15s;
+}
+.filter-check:hover input {
+  border-color: var(--check);
+}
+.filter-check input:checked {
+  background-color: var(--check); background-size: 12px; border-color: var(--check);
+}
+.filter-check input:focus-visible {
+  outline: 2px solid var(--text); outline-offset: 2px;
+}
+.filter-check:has(.rarity-common) input { --check: #8b95a5; }
+.filter-check:has(.rarity-rare) input { --check: #3d96f0; }
+.filter-check:has(.rarity-epic) input { --check: #b366f0; }
+.filter-check:has(.rarity-legendary) input { --check: #f09a1a; }
+@media (forced-colors: active) {
+  .filter-check input { appearance: auto; -webkit-appearance: auto; background: none; }
 }
 .color-swatches {
   display: flex; flex-wrap: wrap; gap: 8px;
@@ -2623,6 +2650,10 @@ footer {
 .cape-card-tag.tag-static { color: var(--muted); }
 .cape-card-tag.tag-partner { color: #c77dff; }
 .cape-card-tag.tag-limited { color: #ffd60a; }
+.rarity-common { color: #b4bcc8; }
+.rarity-rare { color: #4fa8ff; }
+.rarity-epic { color: #c77dff; }
+.rarity-legendary { color: #ffb340; }
 .cape-card-tag + .cape-card-tag::before { content: '·'; margin: 0 6px; color: var(--muted); }
 
 .home-collection {
@@ -3265,3 +3296,13 @@ footer {
   color: #fff;
   text-decoration: none;
 }
+.cart-pop-thumb.is-cosmetic, .cart-item-thumb.is-cosmetic, .detail-variant-thumb.is-cosmetic, .collection-thumb.is-cosmetic, .collection-showcase-cape.is-cosmetic, .claim-cape-preview.is-cosmetic {
+  background-size: contain; background-position: center; image-rendering: auto;
+}
+.cart-pop-thumb.is-cosmetic { height: 30px; border-radius: 6px; }
+.cart-item-thumb.is-cosmetic { height: 46px; border-radius: 8px; }
+.detail-variant-thumb.is-cosmetic { height: 30px; border-radius: 6px; }
+.collection-thumb.is-cosmetic { height: 20px; align-self: center; }
+.collection-showcase-cape.is-cosmetic { aspect-ratio: 1; border-radius: 10px; }
+.claim-cape-preview.is-cosmetic { width: 128px; height: 128px; border-radius: 16px; }
+.cape-card-preview-img.is-cosmetic { width: 128px; height: 128px; }

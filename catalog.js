@@ -5,7 +5,9 @@
   const POPULARITY_URL = 'https://api.frostclient.eu/store/cape-popularity';
   const SORT_KEY = 'frostStoreSort';
   const PANEL_KEY = 'frostStoreFiltersHidden';
-  const FILTERS_KEY = 'frostStoreFilters';
+  const SLOT = document.body.dataset.slot || 'cloak';
+  const CATEGORY = Store.category(SLOT);
+  const FILTERS_KEY = 'frostStoreFilters.' + SLOT;
   const COLOR_CACHE_KEY = 'frostStoreCapeColors.v1';
   const svg = function (paths) {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
@@ -19,6 +21,7 @@
     { key: 'newest', label: 'Newest', icon: svg('<path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4Z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/>') },
     { key: 'oldest', label: 'Oldest', icon: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') }
   ];
+  if (SLOT === 'pet') SORTS.splice(1, 0, { key: 'rarity', label: 'Rarity', icon: svg('<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>') });
   const COLORS = [
     { key: 'red', label: 'Red', hex: '#ff453a' },
     { key: 'orange', label: 'Orange', hex: '#ff9f0a' },
@@ -32,13 +35,20 @@
     { key: 'gray', label: 'Gray', hex: '#8e8e93' },
     { key: 'white', label: 'White', hex: '#f5f5f7' }
   ];
+  const STYLES = SLOT === 'pet' ? Store.rarities : [
+    { key: 'wings', label: 'Wings' },
+    { key: 'backpack', label: 'Backpacks' },
+    { key: 'weapon', label: 'Weapons' },
+    { key: 'charm', label: 'Charms' },
+    { key: 'other', label: 'Other' }
+  ];
 
   let catalog = null;
   let popularity = {};
   let colorsById = {};
   let sortMode = readLocal(SORT_KEY) || 'newest';
   if (!SORTS.some(function (s) { return s.key === sortMode; })) sortMode = 'newest';
-  const filters = { colors: [], type: [], avail: [], hideOwned: true, query: '' };
+  const filters = { styles: [], colors: [], type: [], avail: [], hideOwned: true, query: '' };
   (function restoreFilters() {
     let saved = null;
     try {
@@ -47,14 +57,15 @@
         saved = null;
     }
     if (!saved || typeof saved !== 'object') return;
-    ['colors', 'type', 'avail'].forEach(function (k) {
+    ['styles', 'colors', 'type', 'avail'].forEach(function (k) {
         if (Array.isArray(saved[k])) filters[k] = saved[k].filter(function (v) { return typeof v === 'string'; });
     });
+    filters.type = filters.type.filter(function (v) { return document.querySelector('[data-filter="type"][value="' + CSS.escape(v) + '"]'); });
     if (typeof saved.hideOwned === 'boolean') filters.hideOwned = saved.hideOwned;
   })();
 
   function saveFilters() {
-      writeLocal(FILTERS_KEY, JSON.stringify({ colors: filters.colors, type: filters.type, avail: filters.avail, hideOwned: filters.hideOwned }));
+      writeLocal(FILTERS_KEY, JSON.stringify({ styles: filters.styles, colors: filters.colors, type: filters.type, avail: filters.avail, hideOwned: filters.hideOwned }));
   }
 
   function readLocal(key) {
@@ -73,6 +84,8 @@
 
   function storeCapes() {
     return (catalog || []).filter(function (cape) {
+      if ((cape.slot || 'cloak') !== SLOT) return false;
+      if (Store.comingSoon(cape)) return true;
       if (!cape.store || cape.store.subscription || Store.isStoreHidden(cape)) return false;
       const limited = Store.limitedInfo(cape);
       return !(limited && !limited.active);
@@ -83,8 +96,43 @@
     return cape.store && (cape.store.price === 0 || cape.store.price === 'free');
   }
 
+  function styleOf(cape) {
+      const key = SLOT === 'pet' ? cape.rarity : cape.style;
+      return STYLES.some(function (s) { return s.key === key; }) ? key : 'other';
+  }
+
+  function renderStyles() {
+    const wrap = document.getElementById('styleFilters');
+    if (!wrap) return;
+    const counts = {};
+    storeCapes().forEach(function (cape) {
+        counts[styleOf(cape)] = (counts[styleOf(cape)] || 0) + 1;
+    });
+    filters.styles = filters.styles.filter(function (k) { return counts[k]; });
+    wrap.innerHTML = '';
+    STYLES.filter(function (s) { return counts[s.key]; }).forEach(function (s) {
+      const label = document.createElement('label');
+      label.className = 'filter-check';
+      label.innerHTML = '<input type="checkbox" data-filter="styles" value="' + s.key + '"/><span' + (SLOT === 'pet' ? ' class="rarity-' + s.key + '"' : '') + '>' + s.label + '</span><span class="filter-check-count">' + counts[s.key] + '</span>';
+      bindFilter(label.firstChild);
+      wrap.appendChild(label);
+    });
+    document.getElementById('styleFilterGroup').hidden = wrap.children.length < 2;
+  }
+
+  function bindFilter(input) {
+    const key = input.dataset.filter;
+    input.checked = filters[key].indexOf(input.value) !== -1;
+    input.addEventListener('change', function () {
+      filters[key] = filters[key].filter(function (v) { return v !== input.value; });
+      if (input.checked) filters[key].push(input.value);
+      render();
+    });
+  }
+
   function matches(cape, profile) {
     if (filters.query && String(cape.name || cape.id).toLowerCase().indexOf(filters.query) === -1) return false;
+    if (filters.styles.length && filters.styles.indexOf(styleOf(cape)) === -1) return false;
     if (filters.colors.length) {
       const own = colorsById[cape.id] || [];
       if (!filters.colors.some(function (c) { return own.indexOf(c) !== -1; })) return false;
@@ -130,6 +178,12 @@
       popular: function (a, b) {
           return (popularity[b.id] || 0) - (popularity[a.id] || 0) || byNewest(a, b);
       },
+      rarity: function (a, b) {
+        const rank = function (c) {
+            return STYLES.findIndex(function (s) { return s.key === c.rarity; }) + 1 || 99;
+        };
+        return rank(a) - rank(b) || byNewest(a, b);
+      },
       'name-asc': function (a, b) {
           return name(a).localeCompare(name(b), undefined, { sensitivity: 'base' });
       },
@@ -149,11 +203,11 @@
           return byNewest(b, a);
       }
     }[sortMode];
-    return list.slice().sort(cmp);
+    return list.slice().sort(function (a, b) { return Number(Store.comingSoon(a)) - Number(Store.comingSoon(b)) || cmp(a, b); });
   }
 
   function activeFilterCount() {
-    return filters.colors.length + filters.type.length + filters.avail.length + (filters.hideOwned ? 0 : 1);
+    return filters.styles.length + filters.colors.length + filters.type.length + filters.avail.length + (filters.hideOwned ? 0 : 1);
   }
 
   function render() {
@@ -161,12 +215,13 @@
     if (!catalog) return;
     const profile = Store.getProfile();
     const all = storeCapes();
+    const noun = all.length === 1 ? CATEGORY.one : CATEGORY.many;
     const visible = sortList(all.filter(function (cape) { return matches(cape, profile); }));
     grid.innerHTML = '';
     if (!visible.length) {
       const empty = document.createElement('div');
       empty.className = 'store-empty';
-      empty.textContent = filters.query || activeFilterCount() ? 'No cloaks match these filters.' : 'No cloaks available right now.';
+      empty.textContent = filters.query || activeFilterCount() ? 'No ' + noun + ' match these filters.' : 'No ' + noun + ' available right now.';
       grid.appendChild(empty);
     }
     grid.classList.toggle('show-mature', filters.type.indexOf('mature') !== -1);
@@ -183,8 +238,8 @@
       grid.appendChild(card);
     });
     document.getElementById('catalogCount').textContent = visible.length === all.length
-      ? all.length + ' cloaks'
-      : visible.length + ' of ' + all.length + ' cloaks';
+      ? all.length + ' ' + noun
+      : visible.length + ' of ' + all.length + ' ' + noun;
     const n = activeFilterCount();
     const countEl = document.getElementById('filterCount');
     countEl.textContent = String(n);
@@ -288,30 +343,20 @@
     setPanelHidden(hidden);
     writeLocal(PANEL_KEY, hidden ? '1' : '0');
   });
-  setPanelHidden(readLocal(PANEL_KEY) === '1');
+  setPanelHidden((readLocal(PANEL_KEY) || (window.matchMedia('(max-width: 860px)').matches ? '1' : '0')) === '1');
 
   document.getElementById('storeSearch').addEventListener('input', function (e) {
     filters.query = e.target.value.trim().toLowerCase();
     render();
   });
-  document.querySelectorAll('[data-filter]').forEach(function (input) {
-    input.checked = (filters[input.dataset.filter] || []).indexOf(input.value) !== -1;
-  });
+  document.querySelectorAll('[data-filter]').forEach(bindFilter);
   document.getElementById('hideOwned').checked = filters.hideOwned;
-  document.querySelectorAll('[data-filter]').forEach(function (input) {
-    input.addEventListener('change', function () {
-      const list = filters[input.dataset.filter];
-      const i = list.indexOf(input.value);
-      if (input.checked && i === -1) list.push(input.value);
-      if (!input.checked && i !== -1) list.splice(i, 1);
-      render();
-    });
-  });
   document.getElementById('hideOwned').addEventListener('change', function (e) {
     filters.hideOwned = e.target.checked;
     render();
   });
   document.getElementById('filterClear').addEventListener('click', function () {
+    filters.styles = [];
     filters.colors = [];
     filters.type = [];
     filters.avail = [];
@@ -374,7 +419,7 @@
       return;
     }
     capes.forEach(function (cape) {
-      const key = cape.id + '|' + cape.file;
+      const key = cape.id + '|' + cape.file + (cape.slot ? '|' + cape.rev : '');
       const done = function (list) {
         colorsById[cape.id] = list;
         cache[key] = list;
@@ -413,6 +458,7 @@
   Store.fetchJsonWithRetry(Store.capesJsonUrl, { cache: 'no-store' }, 2)
     .then(function (data) {
       catalog = Array.isArray(data) ? data : [];
+      renderStyles();
       render();
       renderTeaser();
       loadColors();

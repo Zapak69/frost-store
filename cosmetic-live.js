@@ -1,0 +1,219 @@
+(function () {
+  const SIZE = 160 * (window.devicePixelRatio > 1.2 ? 2 : 1);
+  const DRAWN = SIZE * 2;
+  const FRAME_MS = 33;
+  const LOOK = { hat: [-35, 24, 1], gloves: [-28, 18, 0.75], boots: [-38, 20, 1.35], back: [180, 0, 1], pet: [-38, 20, 1] };
+  const PIVOT = { pet: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
+  const VERTEX = '#version 300 es\nin vec3 pos;in vec2 uv;uniform mat3 view;uniform vec3 fit;out vec3 at;out vec2 tex;void main(){at=view*pos;tex=uv;gl_Position=vec4((at.x-fit.x)*fit.z,(at.y-fit.y)*fit.z,-at.z*0.01,1.0);}';
+  const FRAGMENT = '#version 300 es\nprecision highp float;in vec3 at;in vec2 tex;uniform sampler2D map;uniform vec2 roll;uniform float lit;out vec4 color;void main(){vec4 c=texture(map,vec2(tex.x,(roll.x+clamp(tex.y,0.001,0.999))/roll.y));if(c.a<0.1)discard;vec3 n=normalize(cross(dFdx(at),dFdy(at)));color=vec4(c.rgb*(lit>0.5?1.0:0.62+0.38*abs(dot(n,vec3(-0.3479,0.7952,0.497)))),1.0);}';
+  const items = new Map();
+  let stage = null;
+  let running = false;
+  let last = 0;
+
+  function shader(gl, type, source) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    return s;
+  }
+
+  function getStage() {
+    if (stage) return stage.gl ? stage : null;
+    stage = {};
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = DRAWN;
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true });
+    if (!gl) return null;
+    const program = gl.createProgram();
+    gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+    gl.enable(gl.DEPTH_TEST);
+    const names = {};
+    ['view', 'fit', 'roll', 'lit'].forEach(function (n) { names[n] = gl.getUniformLocation(program, n); });
+    stage = { gl: gl, canvas: canvas, names: names, pos: gl.getAttribLocation(program, 'pos'), uv: gl.getAttribLocation(program, 'uv') };
+    canvas.addEventListener('webglcontextlost', function () {
+        stage = {};
+        items.forEach(function (item, canvasEl) { restore(canvasEl, item); });
+    });
+    return stage;
+  }
+
+  function restore(canvasEl, item) {
+    items.delete(canvasEl);
+    if (canvasEl.parentNode) canvasEl.parentNode.replaceChild(item.img, canvasEl);
+  }
+
+  function viewMatrix(slot) {
+    const k = Math.PI / 180, look = LOOK[slot] || LOOK.hat, cy = Math.cos(look[0] * k), sy = Math.sin(look[0] * k), cx = Math.cos(look[1] * k), sx = Math.sin(look[1] * k);
+    return [cy, 0, sy, sx * sy, cx, -sx * cy, -cx * sy, sx, cx * cy];
+  }
+
+  function frameOf(flip, seconds) {
+    if (!flip) return [0, 1];
+    const order = flip.order || null, step = Math.floor(seconds * 20 / flip.t) % (order ? order.length : flip.n);
+    return [order ? order[step] : step, flip.n];
+  }
+
+  function build(slot, bundle) {
+    const s = getStage();
+    if (!s) return Promise.reject(new Error('no_webgl'));
+    const gl = s.gl, names = Object.keys(bundle.textures), spread = (LOOK[slot] || LOOK.hat)[2];
+    return Promise.all(names.map(function (n) { return window.Cosmetic3D.image(bundle.textures[n]); })).then(function (canvases) {
+      const textures = {};
+      names.forEach(function (n, i) {
+        const t = textures[n] = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvases[i]);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      });
+      const parts = [];
+      bundle.pieces.forEach(function (piece) {
+        [false, true].forEach(function (light) {
+          const data = window.Cosmetic3D.collect(piece, light);
+          if (!data.index.length) return;
+          const uv = new Float32Array(data.uvs.map(function (v, i) { return i % 2 ? 1 - v : v; })), pivot = PIVOT[piece.part] || PIVOT.head;
+          const part = { piece: piece, data: data, light: light, texture: textures[piece.tex], positions: new Float32Array(data.points.length * 3), count: data.index.length, shift: [pivot[0] * spread, -pivot[1], -pivot[2]], pos: gl.createBuffer(), uv: gl.createBuffer(), index: gl.createBuffer() };
+          gl.bindBuffer(gl.ARRAY_BUFFER, part.uv);
+          gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, part.index);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(data.index), gl.STATIC_DRAW);
+          parts.push(part);
+        });
+      });
+      const model = { parts: parts, view: viewMatrix(slot) }, v = model.view, span = window.Cosmetic3D.span(bundle.pieces[0]), edges = [[], [], [], []];
+      for (let i = 0; i < 24; i++) {
+        const box = [Infinity, Infinity, -Infinity, -Infinity];
+        parts.forEach(function (part) {
+          place(part, span * i / 24);
+          for (let p = 0; p < part.positions.length; p += 3) {
+            const a = part.positions[p], b = part.positions[p + 1], c = part.positions[p + 2], x = v[0] * a + v[1] * b + v[2] * c, y = v[3] * a + v[4] * b + v[5] * c;
+            box[0] = Math.min(box[0], x);
+            box[1] = Math.min(box[1], y);
+            box[2] = Math.max(box[2], x);
+            box[3] = Math.max(box[3], y);
+          }
+        });
+        box.forEach(function (n, k) { edges[k].push(n); });
+      }
+      const mid = edges.map(function (list) { return list.sort(function (a, b) { return a - b; })[12]; });
+      model.fit = [(mid[0] + mid[2]) / 2, (mid[1] + mid[3]) / 2, 1.72 / Math.max(mid[2] - mid[0], mid[3] - mid[1], 0.001)];
+      return model;
+    });
+  }
+
+  function place(part, seconds) {
+    window.Cosmetic3D.place(part.piece, part.data, seconds, part.positions, 0);
+    for (let i = 0; i < part.positions.length; i++) part.positions[i] += part.shift[i % 3];
+  }
+
+  function draw(canvas, item, seconds) {
+    const s = getStage();
+    if (!s) return;
+    const gl = s.gl, v = item.model.view;
+    gl.viewport(0, 0, DRAWN, DRAWN);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix3fv(s.names.view, false, [v[0], v[3], v[6], v[1], v[4], v[7], v[2], v[5], v[8]]);
+    gl.uniform3f(s.names.fit, item.model.fit[0], item.model.fit[1], item.model.fit[2]);
+    item.model.parts.forEach(function (part) {
+      const roll = frameOf(part.piece.flip, seconds);
+      place(part, seconds);
+      gl.bindTexture(gl.TEXTURE_2D, part.texture);
+      gl.uniform2f(s.names.roll, roll[0], roll[1]);
+      gl.uniform1f(s.names.lit, part.light ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, part.pos);
+      gl.bufferData(gl.ARRAY_BUFFER, part.positions, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(s.pos);
+      gl.vertexAttribPointer(s.pos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, part.uv);
+      gl.enableVertexAttribArray(s.uv);
+      gl.vertexAttribPointer(s.uv, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, part.index);
+      gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, 0);
+    });
+    item.ctx.clearRect(0, 0, SIZE, SIZE);
+    item.ctx.drawImage(s.canvas, 0, 0, SIZE, SIZE);
+  }
+
+  function tick(now) {
+    let busy = false;
+    items.forEach(function (item, canvas) {
+      if (!canvas.isConnected) {
+        if (now - item.start > 4000) forget(canvas, item);
+        else busy = true;
+        return;
+      }
+      if (!item.seen) return;
+      busy = true;
+      if (now - last >= FRAME_MS) draw(canvas, item, Math.max(0, now - item.start) / 1000);
+    });
+    if (now - last >= FRAME_MS) last = now;
+    running = busy;
+    if (busy) requestAnimationFrame(tick);
+  }
+
+  function wake() {
+    if (running) return;
+    running = true;
+    requestAnimationFrame(tick);
+  }
+
+  function forget(canvas, item) {
+    watcher.unobserve(canvas);
+    items.delete(canvas);
+    item.seen = false;
+  }
+
+  const models = {};
+  const watcher = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      const el = entry.target, item = items.get(el);
+      if (item) {
+        item.seen = entry.isIntersecting;
+        if (item.seen) wake();
+        return;
+      }
+      if (!entry.isIntersecting || !el._live) return;
+      watcher.unobserve(el);
+      start(el);
+    });
+  }, { rootMargin: '120px' });
+
+  function start(img) {
+    const live = img._live;
+    img._live = null;
+    models[live.url] = models[live.url] || fetch(live.url, { cache: 'force-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('http_' + r.status);
+      return r.json();
+    }).then(function (bundle) { return build(live.slot, bundle); });
+    models[live.url].then(function (model) {
+      if (!img.parentNode) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = SIZE;
+      canvas.className = img.className;
+      canvas.setAttribute('aria-hidden', 'true');
+      const item = { img: img, model: model, ctx: canvas.getContext('2d'), start: performance.now(), seen: true };
+      item.ctx.imageSmoothingQuality = 'high';
+      items.set(canvas, item);
+      draw(canvas, item, 0);
+      img.parentNode.replaceChild(canvas, img);
+      watcher.observe(canvas);
+      wake();
+    }).catch(function () {});
+  }
+
+  window.CosmeticLive = {
+    watch: function (img, slot, url) {
+      if (!watcher || !window.Cosmetic3D || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      img._live = { slot: slot, url: url };
+      watcher.observe(img);
+    }
+  };
+})();

@@ -131,7 +131,7 @@
       box.appendChild(priceRow);
       const sub = document.createElement('p');
       sub.className = 'bundle-note';
-      sub.textContent = (ownedPaid > 0 ? 'You own ' + ownedPaid + ' of ' + paid.length + ' · ' + missing.length + (missing.length === 1 ? ' cloak' : ' cloaks') + ' left' : missing.length + (missing.length === 1 ? ' cloak' : ' cloaks')) + (total < wasSum ? ' · you save ' + money(wasSum - total) : '');
+      sub.textContent = (ownedPaid > 0 ? 'You own ' + ownedPaid + ' of ' + paid.length + ' · ' + Store.countLabel(missing, ' left') : Store.countLabel(missing)) + (total < wasSum ? ' · you save ' + money(wasSum - total) : '');
       box.appendChild(sub);
       const allIn = Store.getCartBundles().some(function (b) {
           return b.id === col.id && missing.every(function (c) { return b.capes.indexOf(c.id) !== -1; });
@@ -163,7 +163,7 @@
     if (free.length) {
       const freeNote = document.createElement('p');
       freeNote.className = 'bundle-hint';
-      freeNote.textContent = free.length === 1 ? (free[0].name || free[0].id) + ' is free — claim it on its own page.' : free.length + ' cloaks in this collection are free — claim them on their own pages.';
+      freeNote.textContent = free.length === 1 ? (free[0].name || free[0].id) + ' is free — claim it on its own page.' : Store.countLabel(free) + ' in this collection are free — claim them on their own pages.';
       box.appendChild(freeNote);
     }
   }
@@ -182,7 +182,7 @@
       }
       capesGrid.appendChild(card);
     });
-    document.getElementById('collectionCapesTitle').textContent = capes.length === 1 ? '1 cloak in this collection' : capes.length + ' cloaks in this collection';
+    document.getElementById('collectionCapesTitle').textContent = Store.countLabel(capes, ' in this collection');
     capesSection.hidden = false;
   }
 

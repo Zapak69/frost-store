@@ -41,7 +41,7 @@
   function claimedText() {
     return isLite()
       ? 'Gift claimed. Lite is active on your Discord account. Open the Frost Launcher, sign in with the same account and pick a Lite instance.'
-      : 'Gift claimed. The cloak is now in your account and in the Frost Client Launcher.';
+      : 'Gift claimed. It is now in your account. ' + Store.wearNote(gift.cape);
   }
 
   function showNotFound() {
@@ -110,6 +110,11 @@
       wrap.appendChild(note(claimedText()));
       return wrap;
     }
+    if (loggedIn && !isLite() && (gift.cape.slot || !Store.equipInLauncher) && ownsCape(profile)) {
+      wrap.appendChild(disabledButton('Owned'));
+      wrap.appendChild(note(Store.wearNote(gift.cape)));
+      return wrap;
+    }
     if (loggedIn && ownsCape(profile)) {
       const btn = document.createElement('a');
       btn.className = 'detail-cta cta-buy';
@@ -142,7 +147,7 @@
           Store.startLogin('store', '.g.' + code);
       });
       wrap.appendChild(btn);
-      wrap.appendChild(note(isLite() ? 'Sign in with Discord so Lite can be activated on your account.' : 'Sign in with Discord so the cloak can be added to your account.'));
+      wrap.appendChild(note(isLite() ? 'Sign in with Discord so Lite can be activated on your account.' : Store.wording(gift.cape, 'Sign in with Discord so the cloak can be added to your account.')));
       return wrap;
     }
     if (claiming) {
@@ -166,7 +171,7 @@
         join.textContent = 'Join the Discord';
         wrap.appendChild(join);
       }
-    } else wrap.appendChild(note(isLite() ? 'Lite is activated on your Discord account right away. No card, no renewal.' : 'The cloak is added to your account right away.'));
+    } else wrap.appendChild(note(isLite() ? 'Lite is activated on your Discord account right away. No card, no renewal.' : Store.wording(gift.cape, 'The cloak is added to your account right away.')));
     return wrap;
   }
 
@@ -204,7 +209,8 @@
     if (isLite()) meta.appendChild(metaRow('Includes', 'Lite build, Lite cloak, badge and Discord role'));
     else {
       meta.appendChild(metaRow('Claims', claimsLabel()));
-      meta.appendChild(metaRow('Animated', gift.cape.animated ? 'Yes' : 'No'));
+      if (gift.cape.slot) meta.appendChild(metaRow('Type', Store.kindLabel(gift.cape)));
+      else meta.appendChild(metaRow('Animated', gift.cape.animated ? 'Yes' : 'No'));
     }
     info.appendChild(meta);
     if (isLite()) {
@@ -265,6 +271,7 @@
           Store.refreshProfile();
         } else {
           claimError = ERROR_TEXT[data && data.error] || 'Something went wrong. Try again in a moment.';
+          if (gift.cape && !isLite() && claimError !== ERROR_TEXT.join_discord) claimError = Store.wording(gift.cape, claimError);
           if (data && data.error === 'not_signed_in') Store.clearAuth();
         }
         renderInfo(Store.getProfile());
@@ -409,12 +416,17 @@
     viewer.autoRotate = true;
     viewer.autoRotateSpeed = 0.5;
     viewer.playerObject.rotation.y = Math.PI;
+    if (gift.cape.slot) {
+      const view = window.Cosmetic3D.view(gift.cape.slot);
+      viewer.zoom = view.zoom;
+      viewer.playerObject.rotation.y = view.turn;
+    }
     viewer.controls.addEventListener('start', function () {
         viewer.autoRotate = false;
     });
     Promise.all([
       loadInitialSkin(viewer),
-      fetchObjectUrl(Store.capeFileUrl(gift.cape)).then(function (url) {
+      gift.cape.slot ? window.Cosmetic3D.load(viewer, Store.capeFileUrl(gift.cape, 'cosmetics/' + gift.cape.id + '.json')) : fetchObjectUrl(Store.capeFileUrl(gift.cape)).then(function (url) {
         staticCapeUrl = url;
         return viewer.loadCape(url);
       })
@@ -423,7 +435,7 @@
       if (skeleton) skeleton.remove();
       const hint = document.getElementById('previewHint');
       if (hint) hint.hidden = false;
-      if (gift.cape.animated) {
+      if (gift.cape.animated && !gift.cape.slot) {
         decodeGifFrames(Store.capeFileUrl(gift.cape, gift.cape.animated)).then(function (frames) {
           if (frames.length < 2) return;
           animFrames = frames;

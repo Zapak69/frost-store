@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://api.frostclient.eu https://cdn.frostclient.eu; media-src 'self' blob: https://api.frostclient.eu https://cdn.frostclient.eu; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Item | Frost Store</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, follow">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="store.css">
+<link rel="stylesheet" href="shop.css">
+<link rel="stylesheet" href="blackfriday.css">
+<script src="blackfriday.js"></script>
+</head>
+<body>
+<div class="topo-bg">
+  <svg viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs><style>.tline{fill:none;stroke:#4fc8f8;stroke-width:1.2;}</style></defs>
+    <path class="tline" d="M-100,200 C100,180 250,240 400,200 S650,140 800,200 S1050,280 1200,220 S1400,160 1500,200"/>
+    <path class="tline" d="M-100,340 C60,320 180,380 360,340 S580,255 740,330 S980,400 1160,345 S1360,290 1500,335"/>
+    <path class="tline" d="M-100,500 C20,480 140,540 320,500 S540,405 700,490 S940,545 1120,490 S1320,440 1500,490"/>
+    <path class="tline" d="M-100,660 C-20,640 100,700 280,660 S500,560 660,645 S900,705 1080,650 S1280,598 1500,648"/>
+    <path class="tline" d="M200,100 C300,80 380,150 450,100 S600,40 700,110 S820,180 940,120 S1100,60 1200,100"/>
+    <path class="tline" d="M250,820 C350,800 430,870 500,820 S650,755 750,825 S870,895 990,835 S1150,775 1250,820"/>
+  </svg>
+</div>
+<canvas id="particles"></canvas>
+
+<nav aria-label="Store">
+  <div class="nav-inner">
+    <a class="nav-logo" href="/"><img src="favicon.ico" alt="" class="nav-logo-icon"/><span>FROST</span> <span class="nav-logo-store">STORE</span></a>
+    <ul class="nav-links">
+      <li><a href="/">Home</a></li>
+      <li><a href="/lite">Lite</a></li>
+      <li class="nav-drop">
+        <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="navCategories">Categories<svg class="nav-drop-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <ul class="nav-drop-menu" id="navCategories">
+          <li><a href="/cloaks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l3 17-7-2.5L5 20z"/></svg>Cloaks</a></li>
+          <li><a href="/hats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17h18"/><path d="M5 17V9l4 3 3-6 3 6 4-3v8"/></svg>Hats</a></li>
+          <li><a href="/gloves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21v-5l-3-4a1.6 1.6 0 0 1 2.5-2L8 12V5.5a1.5 1.5 0 0 1 3 0V10V4.5a1.5 1.5 0 0 1 3 0V10V6a1.5 1.5 0 0 1 3 0v9l-1 3v3z"/></svg>Gloves</a></li>
+          <li><a href="/boots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7v9l5 2.5a2 2 0 0 1 1 1.8V20H7z"/><path d="M7 16h13"/></svg>Boots</a></li>
+          <li><a href="/backblings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-4-6-5-9-5 0 7 2 11 7 13"/><path d="M12 8c2-4 6-5 9-5 0 7-2 11-7 13"/><path d="M12 8v13"/></svg>Backblings</a></li>
+          <li><a href="/pets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/><circle cx="10" cy="5.5" r="1.8"/><circle cx="14" cy="5.5" r="1.8"/><path d="M12 12c-2.5 0-5 3-5 5.2 0 1.6 1.2 2.3 2.5 2.3 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.7 2.5-2.3C17 15 14.500 12 12 12z"/></svg>Pets</a></li>
+        </ul>
+      </li>
+      <li><a href="/collections">Collections</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button type="button" class="nav-signin-btn" id="navSigninBtn"><span>Sign in</span></button>
+      <button type="button" class="nav-signin-btn frost-nav-pill" id="navUserBtn" hidden aria-haspopup="true"><img class="frost-nav-avatar" id="navUserAvatar" src="" alt=""/><span class="frost-nav-name" id="navUserName"></span><svg class="frost-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+  </div>
+</nav>
+
+<main class="detail-page">
+  <a class="detail-back" id="detailBack" href="/cloaks">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    <span id="detailBackText">Back to cloaks</span>
+  </a>
+
+  <div class="detail-layout" id="detailLayout">
+    <div class="detail-preview-panel" id="previewPanel">
+      <div class="skeleton-shimmer detail-preview-skeleton" id="previewSkeleton"></div>
+      <div class="detail-preview-hint" id="previewHint" hidden>Drag to rotate</div>
+      <div class="preview-skin-wrap" id="skinMenuWrap" hidden>
+        <button type="button" class="preview-skin-btn" id="skinMenuBtn" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+          <span>Change Skin</span>
+          <svg class="preview-skin-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="preview-skin-menu" id="skinMenu" role="menu">
+          <button type="button" class="preview-skin-item" id="skinMenuMine" role="menuitem" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>My Skin</button>
+          <button type="button" class="preview-skin-item" id="skinMenuByName" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>By Username</button>
+          <button type="button" class="preview-skin-item" id="skinMenuDefault" role="menuitem" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Default skin</button>
+        </div>
+      </div>
+    </div>
+    <div class="detail-info" id="detailInfo">
+      <div class="skeleton-shimmer sk-name"></div>
+      <div class="skeleton-shimmer sk-price"></div>
+      <div class="skeleton-shimmer sk-line"></div>
+      <div class="skeleton-shimmer sk-line"></div>
+      <div class="skeleton-shimmer sk-line short"></div>
+      <div class="skeleton-shimmer sk-cta"></div>
+    </div>
+  </div>
+
+  <section class="detail-similar" id="detailSimilar" hidden>
+    <h2 class="detail-similar-title">More like this</h2>
+    <div class="cape-grid detail-similar-grid" id="similarGrid"></div>
+  </section>
+
+  <div class="detail-notfound" id="detailNotfound" hidden>
+    <h2>Item not found</h2>
+    <p>This item doesn't exist or isn't available in the store.</p>
+    <a class="detail-cta" href="/">Back to the store</a>
+  </div>
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo"><img src="favicon.ico" alt="" class="nav-logo-icon"/><span>FROST <span class="footer-logo-store">STORE</span></span></div>
+      <p class="footer-tagline">Cloaks and cosmetics for the<br/>fastest free Minecraft client.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Store</h4>
+      <a href="/cloaks">Cloaks</a>
+      <a href="/hats">Hats</a>
+      <a href="/gloves">Gloves</a>
+      <a href="/boots">Boots</a>
+      <a href="/backblings">Backblings</a>
+      <a href="/pets">Pets</a>
+      <a href="/collections">Collections</a>
+    </div>
+    <div class="footer-col">
+      <h4>Account</h4>
+      <button type="button" class="footer-link-btn" id="footerSigninBtn">Sign in</button>
+      <a href="/my-cloaks">My Wardrobe</a>
+      <a href="/lite">Frost Lite</a>
+      <a href="https://frostclient.eu/?openDownload">Download Frost</a>
+    </div>
+    <div class="footer-col">
+      <h4>Legal</h4>
+      <a href="https://frostclient.eu/faq">FAQ</a>
+      <a href="https://frostclient.eu/privacy">Privacy Policy</a>
+      <a href="https://frostclient.eu/terms">Terms of Service</a>
+      <a href="https://frostclient.eu/imprint">Imprint</a>
+    </div>
+    <div class="footer-col">
+      <h4>Community</h4>
+      <div class="footer-social-icons">
+        <a href="https://discord.gg/Kn8ydsABU8" target="_blank" rel="noopener noreferrer" aria-label="Discord"><img src="icons/discord.webp" alt="Discord"/></a>
+        <a href="https://www.youtube.com/@frost-client" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><img src="icons/youtube.webp" alt="YouTube"/></a>
+        <a href="https://www.tiktok.com/@frostclient.eu" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><img src="icons/tiktok.webp" alt="TikTok"/></a>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>© Frost 2026. All rights reserved.<br>Made by: Zipp</span>
+    <span>Not affiliated with Minecraft or Mojang.</span>
+  </div>
+</footer>
+
+<div class="skin-modal-overlay" id="skinModal" hidden>
+  <div class="skin-modal" role="dialog" aria-modal="true" aria-labelledby="skinModalTitle">
+    <button type="button" class="skin-modal-close" id="skinModalClose" aria-label="Close">×</button>
+    <h2 class="skin-modal-title" id="skinModalTitle">Load a skin by username</h2>
+    <p class="skin-modal-sub">Enter a Minecraft username and the preview will wear that player's skin.</p>
+    <form class="skin-modal-form" id="skinModalForm">
+      <input type="text" class="skin-modal-input" id="skinNameInput" placeholder="Minecraft username" maxlength="16" autocomplete="off" spellcheck="false" required>
+      <button type="submit" class="detail-cta cta-buy skin-modal-submit" id="skinModalSubmit">Load skin</button>
+    </form>
+    <div class="skin-modal-error" id="skinModalError" hidden></div>
+  </div>
+</div>
+
+<script src="skinview3d.js"></script>
+<script src="cosmetic3d.js"></script>
+<script src="cosmetic-live.js"></script>
+<script src="store.js"></script>
+<script src="item.js"></script>
+</body>
+</html>

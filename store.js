@@ -39,11 +39,74 @@
 (function () {
   const STORE_API_URL = 'https://api.frostclient.eu/sheets';
   const CAPES_JSON_URL = 'https://cdn.frostclient.eu/launcher/capes/capes.json';
+  const COSMETICS_JSON_URL = 'https://cdn.frostclient.eu/launcher/capes/cosmetics/cosmetics.json';
   const COLLECTIONS_JSON_URL = 'https://cdn.frostclient.eu/launcher/capes/collections.json';
   const CAPES_BASE = 'https://cdn.frostclient.eu/launcher/capes/';
   function capeFileUrl(cape, file) {
     const f = file || (cape && cape.file);
     return CAPES_BASE + String(f).split('/').map(encodeURIComponent).join('/') + (cape && cape.rev ? '?v=' + encodeURIComponent(cape.rev) : '');
+  }
+  const WARDROBE_IN_ALL_VERSIONS = false;
+  const CATEGORIES = [
+    { slot: 'cloak', title: 'Cloaks', one: 'cloak', many: 'cloaks', href: '/cloaks' },
+    { slot: 'hat', title: 'Hats', one: 'hat', many: 'hats', href: '/hats' },
+    { slot: 'gloves', title: 'Gloves', one: 'pair of gloves', many: 'pairs of gloves', href: '/gloves' },
+    { slot: 'boots', title: 'Boots', one: 'pair of boots', many: 'pairs of boots', href: '/boots' },
+    { slot: 'back', title: 'Backblings', one: 'backbling', many: 'backblings', href: '/backblings' },
+    { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets' }
+  ];
+  function category(slot) {
+      return CATEGORIES.find(function (c) { return c.slot === (slot || 'cloak'); }) || CATEGORIES[0];
+  }
+  function comingSoon(cape) {
+      return !!cape && !cape.store && cape.hidden !== true && cape.tag === 'locked' && /^coming soon$/i.test(String(cape.lockText || '').trim());
+  }
+  function wearNote(cape) {
+    if (cape && cape.slot) return 'Wear it in the Wardrobe in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
+    return WARDROBE_IN_ALL_VERSIONS ? 'Put it on in the Wardrobe in the game.' : 'Equip it in the Frost Launcher.';
+  }
+  const KINDS = { hat: 'Hat', gloves: 'Gloves', boots: 'Boots', back: 'Backbling', pet: 'Pet' };
+  const RARITIES = [
+    { key: 'legendary', label: 'Legendary' },
+    { key: 'epic', label: 'Epic' },
+    { key: 'rare', label: 'Rare' },
+    { key: 'common', label: 'Common' }
+  ];
+  function rarityOf(cape) {
+      return (cape && cape.slot === 'pet' && RARITIES.find(function (r) { return r.key === cape.rarity; })) || null;
+  }
+  function kindLabel(cape) {
+      return (cape && KINDS[cape.slot]) || 'Cloak';
+  }
+  function wording(cape, text) {
+      return cape && cape.slot ? text.replace(/\bcloak/g, 'item').replace(/\bCloak/g, 'Item') : text;
+  }
+  function countLabel(list, suffix) {
+    const noun = list.some(function (c) { return c && c.slot; }) ? 'item' : 'cloak';
+    return list.length + ' ' + noun + (list.length === 1 ? '' : 's') + (suffix || '');
+  }
+  function displayName(cape) {
+    const name = String(cape.name || cape.id);
+    const label = kindLabel(cape);
+    return /\b(cape|cloak)$/i.test(name) || name.toLowerCase().slice(-label.length) === label.toLowerCase() ? name : name + ' - ' + label;
+  }
+  function paintThumb(el, cape) {
+    el.classList.toggle('is-cosmetic', !!cape.slot);
+    el.style.backgroundImage = 'url("' + capeFileUrl(cape) + '")';
+  }
+  function loadCosmetics() {
+    return fetch(COSMETICS_JSON_URL, { cache: 'no-store' })
+      .then(function (r) {
+          return r.ok ? r.json() : [];
+      })
+      .then(function (list) {
+        return (Array.isArray(list) ? list : []).filter(function (c) {
+            return c && c.id && KINDS[c.slot] && c.file;
+        });
+      })
+      .catch(function () {
+          return [];
+      });
   }
   const DISCORD_CLIENT_ID = '1512834635640475898';
   const REDIRECT_URI_STORE = 'https://store.frostclient.eu';
@@ -126,12 +189,16 @@
   }
 
   function fetchJsonWithRetry(url, options, retries) {
+    const cosmetics = url === CAPES_JSON_URL ? loadCosmetics() : null;
     return fetch(url, options)
       .then(function (r) {
           return r.json();
       })
       .then(function (data) {
-          return url === CAPES_JSON_URL ? applySale(data) : data;
+        if (!cosmetics) return data;
+        return cosmetics.then(function (extra) {
+            return applySale(Array.isArray(data) ? data.concat(extra) : data);
+        });
       })
       .catch(function (err) {
         if (retries > 0) {
@@ -357,7 +424,7 @@
     navMenu.setAttribute('role', 'menu');
     navMenu.innerHTML =
       '<a class="frost-nav-menu-item frost-nav-manage" role="menuitem" href="' + MANAGE_URL + '">' + ICON_USER + 'Manage</a>' +
-      '<a class="frost-nav-menu-item frost-nav-capes" role="menuitem" href="my-cloaks">' + ICON_CAPE + 'My Cloaks</a>' +
+      '<a class="frost-nav-menu-item frost-nav-capes" role="menuitem" href="my-cloaks">' + ICON_CAPE + 'My Wardrobe</a>' +
       '<button type="button" class="frost-nav-menu-item is-danger frost-nav-signout" role="menuitem">' + ICON_LOGOUT + 'Sign Out</button>';
     navMenu.querySelector('.frost-nav-manage').addEventListener('click', closeNavMenu);
     navMenu.querySelector('.frost-nav-capes').addEventListener('click', closeNavMenu);
@@ -646,7 +713,7 @@
   function cartPopThumb(cape) {
     const el = document.createElement('div');
     el.className = 'cart-pop-thumb';
-    el.style.backgroundImage = 'url("' + capeFileUrl(cape) + '")';
+    paintThumb(el, cape);
     return el;
   }
 
@@ -669,8 +736,8 @@
       const text = document.createElement('p');
       text.textContent = 'Your cart is empty.';
       const browse = document.createElement('a');
-      browse.href = '/cloaks';
-      browse.textContent = 'Browse cloaks';
+      browse.href = '/';
+      browse.textContent = 'Browse the store';
       empty.appendChild(text);
       empty.appendChild(browse);
       body.appendChild(empty);
@@ -744,13 +811,12 @@
         if (grouped[id]) return;
         const cape = cartPopCatalog.find(function (c) { return c && c.id === id; });
         if (!cape || isOwned(cape, profileCache)) return;
-        const baseName = String(cape.name || cape.id);
-        const name = /\b(cape|cloak)$/i.test(baseName) ? baseName : baseName + ' - Cloak';
+        const name = displayName(cape);
         const base = Number(cape.store && cape.store.price) || 0;
         const member = memberPrice(cape);
         const opts = {
           thumb: cartPopThumb(cape),
-          href: 'cloak?id=' + encodeURIComponent(cape.id),
+          href: 'item?id=' + encodeURIComponent(cape.id),
           name: name,
           price: popMoney(member ? member.price : base),
           oldPrice: member ? popMoney(base) : '',
@@ -909,10 +975,10 @@
       .then(function (bmp) {
         const w = bmp.width;
         const h = bmp.height;
-        const x0 = Math.round(w / 64);
-        const y0 = Math.round(h / 32);
-        const fw = Math.max(1, Math.round(w * 10 / 64));
-        const fh = Math.max(1, Math.round(h * 16 / 32));
+        const x0 = cape.slot ? 0 : Math.round(w / 64);
+        const y0 = cape.slot ? 0 : Math.round(h / 32);
+        const fw = cape.slot ? w : Math.max(1, Math.round(w * 10 / 64));
+        const fh = cape.slot ? h : Math.max(1, Math.round(h * 16 / 32));
         const canvas = document.createElement('canvas');
         canvas.width = fw;
         canvas.height = fh;
@@ -941,7 +1007,7 @@
   function capeColors(cape) {
     if (!cape || !cape.file) return Promise.resolve([]);
     if (cape.store && Array.isArray(cape.store.colors) && cape.store.colors.length) return Promise.resolve(cape.store.colors.map(String));
-    const key = cape.id + '|' + cape.file;
+    const key = cape.id + '|' + cape.file + (cape.slot ? '|' + cape.rev : '');
     if (capeColorMemo[key]) return capeColorMemo[key];
     let cached = null;
     try {
@@ -1062,6 +1128,13 @@
         reset('Network error. Please try again.');
       });
     },
+    categories: CATEGORIES,
+    category: category,
+    comingSoon: comingSoon,
+    wearNote: wearNote,
+    equipInLauncher: !WARDROBE_IN_ALL_VERSIONS,
+    previewImage: renderCapePreview,
+    cosmeticImage: cosmeticImage,
     capeColors: capeColors,
     memberPrice: memberPrice,
     getCart: loadCart,
@@ -1088,6 +1161,13 @@
     capesJsonUrl: CAPES_JSON_URL,
     capesBase: CAPES_BASE,
     capeFileUrl: capeFileUrl,
+    kindLabel: kindLabel,
+    rarities: RARITIES,
+    rarityOf: rarityOf,
+    wording: wording,
+    countLabel: countLabel,
+    displayName: displayName,
+    paintThumb: paintThumb,
     loadToken: loadToken,
     clearAuth: clearAuth,
     startLogin: startLogin,
@@ -1107,6 +1187,7 @@
     updateNav: updateNav,
     fetchJsonWithRetry: fetchJsonWithRetry,
     priceValue: priceValue,
+    plannedPrice: plannedPrice,
     pricePill: pricePill,
     isOwned: isOwned,
     salePrice: salePrice,
@@ -1212,7 +1293,7 @@
     capes.slice(0, 6).forEach(function (c) {
       const t = document.createElement('span');
       t.className = 'collection-showcase-cape';
-      if (c.mature !== true) t.style.backgroundImage = 'url("' + capeFileUrl(c) + '")';
+      if (c.mature !== true) paintThumb(t, c);
       row.appendChild(t);
     });
     return row;
@@ -1265,7 +1346,7 @@
     const left = paid.filter(function (c) { return !isOwned(c, profile); });
     const ownedPaid = paid.length - left.length;
     if (profile && capes.length && capes.every(function (c) { return isOwned(c, profile); })) {
-      meta.textContent = capes.length + (capes.length === 1 ? ' cloak' : ' cloaks') + ' · ';
+      meta.textContent = countLabel(capes, ' · ');
       const owned = document.createElement('span');
       owned.className = 'collection-card-owned';
       owned.textContent = 'Owned';
@@ -1277,7 +1358,7 @@
       const price = Math.round((leftSum - Math.round(leftSum * rate * 100) / 100) * 100) / 100;
       meta.textContent = 'You own ' + ownedPaid + ' of ' + paid.length + ' · complete for €' + price.toFixed(2);
     } else {
-      meta.textContent = capes.length + (capes.length === 1 ? ' cloak' : ' cloaks') + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
+      meta.textContent = countLabel(capes) + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
     }
     text.appendChild(meta);
     body.appendChild(text);
@@ -1286,7 +1367,7 @@
     capes.slice(0, 5).forEach(function (c) {
       const t = document.createElement('span');
       t.className = 'collection-thumb';
-      if (c.mature !== true) t.style.backgroundImage = 'url("' + capeFileUrl(c) + '")';
+      if (c.mature !== true) paintThumb(t, c);
       thumbs.appendChild(t);
     });
     body.appendChild(thumbs);
@@ -1296,7 +1377,13 @@
 
   function priceValue(cape) {
     const store = cape.store || {};
-    return typeof store.price === 'number' ? store.price : Infinity;
+    if (typeof store.price === 'number') return store.price;
+    return plannedPrice(cape) || Infinity;
+  }
+
+  function plannedPrice(cape) {
+    const price = Number(cape && cape.plannedPrice);
+    return comingSoon(cape) && price > 0 ? price : 0;
   }
 
   function salePrice(cape) {
@@ -1313,7 +1400,8 @@
       const sale = salePrice(cape);
       return { text: '€' + store.price.toFixed(2), cls: store.checkout ? (sale ? 'pill-sale' : '') : 'pill-soon', original: sale && store.checkout ? '€' + sale.original.toFixed(2) : null, percent: sale ? sale.percent : 0 };
     }
-    return { text: 'Coming soon', cls: 'pill-soon' };
+    const planned = plannedPrice(cape);
+    return { text: planned ? '€' + planned.toFixed(2) + ' · Soon' : 'Coming soon', cls: 'pill-soon' };
   }
 
   function limitedInfo(cape) {
@@ -1464,7 +1552,22 @@
     return previewWrap;
   }
 
+  function cosmeticImage(cape, className) {
+    const img = document.createElement('img');
+    img.className = className;
+    img.src = capeFileUrl(cape);
+    img.alt = '';
+    if (cape.animated && window.CosmeticLive) window.CosmeticLive.watch(img, cape.slot, capeFileUrl(cape, 'cosmetics/' + cape.id + '.json'));
+    return img;
+  }
+
   function buildCapePreview(cape) {
+    if (cape.slot) {
+      const wrap = document.createElement('div');
+      wrap.className = 'cape-card-preview-wrap';
+      wrap.appendChild(cosmeticImage(cape, 'cape-card-preview-img is-cosmetic'));
+      return wrap;
+    }
     if (cape.animated) return buildAnimatedCapePreview(cape);
     const previewWrap = document.createElement('div');
     previewWrap.className = 'cape-card-preview-wrap';
@@ -1497,8 +1600,9 @@
   function buildCapeCard(cape, profile) {
     const card = document.createElement('a');
     card.className = 'cape-card';
-    card.href = 'cloak?id=' + encodeURIComponent(cape.id);
+    card.href = 'item?id=' + encodeURIComponent(cape.id);
     card.appendChild(buildCapePreview(cape));
+    if (comingSoon(cape)) card.classList.add('is-soon');
     const name = document.createElement('div');
     name.className = 'cape-card-name';
     name.textContent = cape.name || cape.id;
@@ -1515,8 +1619,11 @@
     const limited = limitedInfo(cape);
     if (limited && limited.active) addTag('Limited', 'tag-limited');
     if (isPartnerCape(cape)) addTag('Partner', 'tag-partner');
-    if (cape.animated) addTag('Animated', 'tag-animated');
-    else addTag('Static', 'tag-static');
+    const rarity = rarityOf(cape);
+    if (rarity) addTag(rarity.label + ' ' + kindLabel(cape), 'rarity-' + rarity.key);
+    else if (cape.slot) addTag(kindLabel(cape), 'tag-static');
+    if (cape.animated && !rarity) addTag('Animated', 'tag-animated');
+    else if (!cape.slot) addTag('Static', 'tag-static');
     card.appendChild(tags);
     const pill = owned ? { text: 'Owned', cls: 'pill-owned' } : pricePill(cape);
     const member = owned ? null : memberPrice(cape, profile);
@@ -1585,7 +1692,7 @@
         showStoreToast('Your cart is full (' + CART_MAX_ITEMS + ' items). Check out first.');
         return;
       }
-      if (loadLitePlan()) showStoreToast('Added to Saved for later. Cloaks are checked out separately from FrostClient Lite.');
+      if (loadLitePlan()) showStoreToast('Added to Saved for later. Cosmetics are checked out separately from FrostClient Lite.');
       paint();
       btn.classList.add('hold');
       btn.classList.add('just-added');
@@ -1673,7 +1780,7 @@
         return;
       }
       if (signInOk && capeReturn) {
-        window.location.replace('/cloak?id=' + encodeURIComponent(capeReturn[1]));
+        window.location.replace('/item?id=' + encodeURIComponent(capeReturn[1]));
         return;
       }
       if (signInOk && cartReturn) {
@@ -1698,45 +1805,6 @@
   }
 })();
 
-
-(function () {
-  const grid = document.getElementById('homeCapeGrid');
-  if (!grid) return;
-  const Store = window.FrostStore;
-  const HOME_CAPES = 12;
-  let catalog = null;
-  function render() {
-    if (!catalog) return;
-    const profile = Store.getProfile();
-    const list = catalog.filter(function (cape) {
-      if (!cape.store || cape.store.subscription || cape.mature === true || Store.isStoreHidden(cape)) return false;
-      if (Store.isOwned(cape, profile)) return false;
-      const limited = Store.limitedInfo(cape);
-      return !(limited && !limited.active);
-    }).sort(function (a, b) {
-      const ta = Store.releaseTime(a);
-      const tb = Store.releaseTime(b);
-      if (ta === null && tb !== null) return 1;
-      if (tb === null && ta !== null) return -1;
-      if (ta !== tb) return tb - ta;
-      return catalog.indexOf(b) - catalog.indexOf(a);
-    }).slice(0, HOME_CAPES);
-    grid.innerHTML = '';
-    list.forEach(function (cape) {
-        grid.appendChild(Store.buildCapeCard(cape, profile));
-    });
-  }
-  Store.onProfile(render);
-  Store.fetchJsonWithRetry(Store.capesJsonUrl, { cache: 'no-store' }, 2)
-    .then(function (data) {
-      catalog = Array.isArray(data) ? data : [];
-      render();
-    })
-    .catch(function () {
-      grid.innerHTML = '<div class="store-error">Couldn\'t load cloaks. Please try again later.</div>';
-    });
-})();
-
 (function () {
   const section = document.getElementById('homeCollection');
   if (!section) return;
@@ -1748,7 +1816,7 @@
     href: '/lite',
     name: 'FrostClient Lite',
     deal: 'Up to 10% off the store',
-    cta: 'Learn more →'
+    cta: 'See what Lite adds →'
   };
   const BF_ITEM = {
     bf: true,
@@ -2106,4 +2174,36 @@
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+})();
+
+(function () {
+  const drop = document.querySelector('.nav-drop');
+  if (!drop) return;
+  const btn = drop.querySelector('.nav-drop-btn');
+  const set = function (open) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    drop.classList.toggle('is-shut', !open && drop.contains(document.activeElement));
+  };
+  btn.addEventListener('click', function () {
+      set(btn.getAttribute('aria-expanded') !== 'true');
+  });
+  drop.addEventListener('mouseleave', function () {
+      set(false);
+  });
+  drop.addEventListener('focusout', function (e) {
+    if (drop.contains(e.relatedTarget)) return;
+    btn.setAttribute('aria-expanded', 'false');
+    drop.classList.remove('is-shut');
+  });
+  drop.addEventListener('mouseenter', function () {
+      drop.classList.remove('is-shut');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !drop.contains(document.activeElement)) return;
+    btn.focus();
+    set(false);
+  });
+  document.addEventListener('click', function (e) {
+      if (!drop.contains(e.target)) set(false);
+  });
 })();

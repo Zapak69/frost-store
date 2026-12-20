@@ -34,16 +34,23 @@
     clearPurchasedFromCart(capes);
     Store.refreshProfile();
     const names = capes.map(function (c) { return c.name; });
-    document.getElementById('successTitle').textContent = names.length === 1 ? names[0] + ' unlocked!' : names.length + ' cloaks unlocked!';
+    document.getElementById('successTitle').textContent = names.length === 1 ? names[0] + ' unlocked!' : Store.countLabel(capes, ' unlocked!');
     const list = document.getElementById('successCapeList');
     if (list && names.length > 1) {
       list.textContent = names.join(', ');
       list.hidden = false;
     }
+    const worn = capes.filter(function (c) { return c.slot; });
+    const plain = capes.filter(function (c) { return !c.slot; });
+    const notes = [];
+    if (plain.length) notes.push(worn.length ? 'Cloaks: ' + Store.wearNote(plain[0]).replace(/^(Equip|Put) it/, function (m, v) { return v.toLowerCase() + ' them'; }) : Store.wearNote(plain[0]));
+    if (worn.length) notes.push(plain.length ? 'Everything else: ' + Store.wearNote(worn[0]).replace('Wear it', 'wear it') : Store.wearNote(worn[0]));
+    document.getElementById('successEquipNote').textContent = "It's yours forever. " + notes.join(' ');
     const first = capes[0];
     if (first && (first.preview || first.file)) {
       const preview = document.getElementById('successCapePreview');
       if (first.preview) preview.classList.add('has-image');
+      preview.classList.toggle('is-cosmetic', !!first.slot);
       preview.style.backgroundImage = 'url(' + Store.capesBase + String(first.preview || first.file).split('/').map(encodeURIComponent).join('/') + ')';
       preview.hidden = false;
     }
@@ -141,7 +148,7 @@
           }, CART_POLL_MS);
           return;
         }
-        showError("We haven't received the payment from Whop yet. Give it a minute and try again — your cloaks unlock automatically once it arrives.");
+        showError("We haven't received the payment from Whop yet. Give it a minute and try again — your items unlock automatically once it arrives.");
       })
       .catch(function () {
           showError('Network error while contacting the server. Please try again.');

@@ -11,6 +11,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="store.css">
+<link rel="stylesheet" href="shop.css">
 <link rel="stylesheet" href="blackfriday.css">
 <script src="blackfriday.js"></script>
 </head>
@@ -22,17 +23,30 @@
     <path class="tline" d="M-100,200 C100,180 250,240 400,200 S650,140 800,200 S1050,280 1200,220 S1400,160 1500,200"/>
     <path class="tline" d="M-100,340 C60,320 180,380 360,340 S580,255 740,330 S980,400 1160,345 S1360,290 1500,335"/>
     <path class="tline" d="M-100,500 C20,480 140,540 320,500 S540,405 700,490 S940,545 1120,490 S1320,440 1500,490"/>
+    <path class="tline" d="M-100,660 C-20,640 100,700 280,660 S500,560 660,645 S900,705 1080,650 S1280,598 1500,648"/>
     <path class="tline" d="M200,100 C300,80 380,150 450,100 S600,40 700,110 S820,180 940,120 S1100,60 1200,100"/>
+    <path class="tline" d="M250,820 C350,800 430,870 500,820 S650,755 750,825 S870,895 990,835 S1150,775 1250,820"/>
   </svg>
 </div>
 <canvas id="particles"></canvas>
 
-<nav>
+<nav aria-label="Store">
   <div class="nav-inner">
-    <a class="nav-logo" href="/"><img src="favicon.ico" alt="" class="nav-logo-icon"/><span>FROST</span> <span class="nav-logo-store">STORE</span></a>    <ul class="nav-links">
+    <a class="nav-logo" href="/"><img src="favicon.ico" alt="" class="nav-logo-icon"/><span>FROST</span> <span class="nav-logo-store">STORE</span></a>
+    <ul class="nav-links">
       <li><a href="/">Home</a></li>
       <li><a href="/lite">Lite</a></li>
-      <li><a href="/cloaks">Cloaks</a></li>
+      <li class="nav-drop">
+        <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="navCategories">Categories<svg class="nav-drop-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <ul class="nav-drop-menu" id="navCategories">
+          <li><a href="/cloaks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8l3 17-7-2.5L5 20z"/></svg>Cloaks</a></li>
+          <li><a href="/hats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17h18"/><path d="M5 17V9l4 3 3-6 3 6 4-3v8"/></svg>Hats</a></li>
+          <li><a href="/gloves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21v-5l-3-4a1.6 1.6 0 0 1 2.5-2L8 12V5.5a1.5 1.5 0 0 1 3 0V10V4.5a1.5 1.5 0 0 1 3 0V10V6a1.5 1.5 0 0 1 3 0v9l-1 3v3z"/></svg>Gloves</a></li>
+          <li><a href="/boots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7v9l5 2.5a2 2 0 0 1 1 1.8V20H7z"/><path d="M7 16h13"/></svg>Boots</a></li>
+          <li><a href="/backblings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8c-2-4-6-5-9-5 0 7 2 11 7 13"/><path d="M12 8c2-4 6-5 9-5 0 7-2 11-7 13"/><path d="M12 8v13"/></svg>Backblings</a></li>
+          <li><a href="/pets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/><circle cx="10" cy="5.5" r="1.8"/><circle cx="14" cy="5.5" r="1.8"/><path d="M12 12c-2.5 0-5 3-5 5.2 0 1.6 1.2 2.3 2.5 2.3 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.7 2.5-2.3C17 15 14.500 12 12 12z"/></svg>Pets</a></li>
+        </ul>
+      </li>
       <li><a href="/collections">Collections</a></li>
     </ul>
     <div class="nav-actions">
@@ -60,7 +74,7 @@
     <div class="claim-cape-preview" id="successCapePreview" hidden></div>
     <h1 class="claim-title" id="successTitle">Cloak unlocked!</h1>
     <p class="claim-text claim-cape-list" id="successCapeList" hidden></p>
-    <p class="claim-text">It's yours forever. Open the launcher wardrobe to equip it.</p>
+    <p class="claim-text" id="successEquipNote">It's yours forever. Open the launcher wardrobe to equip it.</p>
     <a class="detail-cta" href=".">Back to the store</a>
   </div>
 
@@ -106,6 +120,8 @@
   </div>
 </main>
 
+<script src="cosmetic3d.js"></script>
+<script src="cosmetic-live.js"></script>
 <script src="store.js"></script>
 <script src="thank-you.js"></script>
 </body>

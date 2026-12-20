@@ -30,9 +30,9 @@
   const PROMO_KEY = 'frostStoreCartPromo';
   const ERRORS = {
     empty_cart: 'Your cart is empty.',
-    too_many_items: 'Too many cloaks in one order. Remove a few and try again.',
+    too_many_items: 'Too many items in one order. Remove a few and try again.',
     invalid_promo: "That discount code isn't valid.",
-    invalid_total: "This order can't be checked out. Remove the discount code or add another cloak.",
+    invalid_total: "This order can't be checked out. Remove the discount code or add another item.",
     whop_error: "Whop couldn't start the checkout. Please try again in a moment.",
     token_expired: 'Your session expired. Please sign in again.'
   };
@@ -86,7 +86,7 @@
   function thumb(cape) {
     const el = document.createElement('div');
     el.className = 'cart-item-thumb';
-    el.style.backgroundImage = 'url("' + Store.capeFileUrl(cape) + '")';
+    Store.paintThumb(el, cape);
     return el;
   }
 
@@ -106,8 +106,7 @@
   }
 
   function capeDisplayName(cape) {
-    const baseName = String(cape.name || cape.id);
-    return /\b(cape|cloak)$/i.test(baseName) ? baseName : baseName + ' - Cloak';
+    return Store.displayName(cape);
   }
 
   function buildRow(opts) {
@@ -191,7 +190,7 @@
         name: capeDisplayName(cape),
         price: 'Free',
         priceCls: 'cart-item-price--free',
-        href: '/cloak?id=' + encodeURIComponent(cape.id)
+        href: '/item?id=' + encodeURIComponent(cape.id)
       }));
     });
   }
@@ -204,7 +203,7 @@
       name: capeDisplayName(cape),
       price: money(Store.memberPrice(cape) ? Store.memberPrice(cape).price : cape.store.price),
       oldPrice: sale ? money(sale.original) : (Store.memberPrice(cape) ? money(cape.store.price) : ''),
-      href: '/cloak?id=' + encodeURIComponent(cape.id),
+      href: '/item?id=' + encodeURIComponent(cape.id),
       actions: [removeButton('Remove ' + (cape.name || cape.id), function () {
         Store.removeFromCart(cape.id);
         quote = null;
@@ -259,7 +258,7 @@
       cls: 'cart-item--bundle' + (saved ? ' cart-item--saved' : ''),
       thumb: bundleThumb(col, capes),
       name: (col.name || col.id) + ' - Collection',
-      sub: capes.length + (capes.length === 1 ? ' cloak: ' : ' cloaks: ') + capes.slice(0, 4).map(function (c) { return c.name || c.id; }).join(', ') + (capes.length > 4 ? ' +' + (capes.length - 4) + ' more' : ''),
+      sub: Store.countLabel(capes, ': ') + capes.slice(0, 4).map(function (c) { return c.name || c.id; }).join(', ') + (capes.length > 4 ? ' +' + (capes.length - 4) + ' more' : ''),
       price: money(price),
       oldPrice: price < baseSum(capes) ? money(baseSum(capes)) : '',
       href: '/collection?id=' + encodeURIComponent(col.id),
@@ -295,7 +294,7 @@
         saved.className = 'cart-saved';
         const note = document.createElement('div');
         note.className = 'cart-saved-note';
-        note.textContent = 'Saved for the next step · Lite and cloaks are two payments. Check out Lite first, then come back here and pay for these with your Lite member discount.';
+        note.textContent = 'Saved for the next step · Lite and cosmetics are two payments. Check out Lite first, then come back here and pay for these with your Lite member discount.';
         saved.appendChild(note);
         renderCapeList(saved, capes, true);
         itemsEl.appendChild(saved);
@@ -308,7 +307,7 @@
       summaryEl.hidden = true;
       const empty = document.createElement('div');
       empty.className = 'cart-empty';
-      empty.innerHTML = '<p>Your cart is empty.</p><a class="detail-cta cta-buy" href="/cloaks">Browse cloaks</a>';
+      empty.innerHTML = '<p>Your cart is empty.</p><a class="detail-cta cta-buy" href="/">Browse the store</a>';
       itemsEl.appendChild(empty);
       return;
     }
@@ -405,8 +404,8 @@
       ? 'Nothing is charged today. Your 3-day trial starts when you check out. After it, Lite renews at ' + money(lite.price) + ' / month until you cancel.'
       : (deal ? Store.sale.name + ' price for the first year, then ' + money(lite.price) + ' a year. ' : '') + 'Checkout is handled securely by Whop. Lite unlocks in the Frost Launcher right after you subscribe.';
     else if (quote && quote.promoIgnored) checkoutNote.textContent = 'Code ' + quote.promoIgnored + ' is added on the Whop checkout page. With a collection in your cart, you pay the total shown here.';
-    else if (quote && quote.promoCode) checkoutNote.textContent = 'Code ' + quote.promoCode + ' is applied on the Whop checkout page. Your cloaks unlock right after payment.';
-    else checkoutNote.textContent = 'Checkout is handled securely by Whop. Your cloaks unlock right after payment.';
+    else if (quote && quote.promoCode) checkoutNote.textContent = 'Code ' + quote.promoCode + ' is applied on the Whop checkout page. Your items unlock right after payment.';
+    else checkoutNote.textContent = 'Checkout is handled securely by Whop. Your items unlock right after payment.';
   }
 
   function showPromoMsg(text, ok) {
@@ -434,7 +433,7 @@
       }
       if (data.removed && data.removed.length) {
         Store.removeFromCart(data.removed.map(function (r) { return r.id; }));
-        if (data.removed.some(function (r) { return r.reason === 'owned'; })) Store.showToast('Cloaks you already own were removed from your cart.');
+        if (data.removed.some(function (r) { return r.reason === 'owned'; })) Store.showToast('Items you already own were removed from your cart.');
       }
       quote = data;
       if (promo && !data.promoValid) {
@@ -577,6 +576,6 @@
       }
     })
     .catch(function () {
-        itemsEl.innerHTML = '<div class="cart-empty">Couldn\'t load the cloak catalog. Please try again later.</div>';
+        itemsEl.innerHTML = '<div class="cart-empty">Couldn\'t load the catalog. Please try again later.</div>';
     });
 })();
