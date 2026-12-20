@@ -823,7 +823,7 @@
     previewPanel.appendChild(btn);
   }
 
-  const MOVES = { idle: 'Idle', hover: 'Hover', walk: 'Walk', run: 'Run', fly: 'Fly', jump: 'Jump', sit: 'Sit', lie: 'Lie down', sleep: 'Sleep', dance: 'Dance', swim: 'Swim', dive: 'Dive', fall: 'Fall' };
+  const MOVES = { idle: 'Idle', hover: 'Hover', walk: 'Walk', run: 'Run', fly: 'Elytra', jump: 'Jump', sit: 'Sit', lie: 'Lie down', sleep: 'Sleep', dance: 'Dance', swim: 'Swim', dive: 'Dive', fall: 'Fall' };
 
   function moveLabel(name, fly) {
     if (fly && name === 'walk') return 'Fly';
