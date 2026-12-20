@@ -4,7 +4,7 @@
   const Store = window.FrostStore;
   const shelves = document.getElementById('homeShelves');
   const SHELF_SIZE = 14;
-  const ART = { cloak: ['aurora', 'frost_dragon', 'galaxy'], hat: ['void_mask', 'astral_hat'], gloves: ['astral_gloves'], boots: ['winged_boots'], back: ['void_wings', 'astral_wings'], pet: ['pet_red_panda'], effect: ['cobra_snake'] };
+  const ART = { cloak: ['aurora', 'frost_dragon', 'galaxy'], hat: ['void_mask', 'astral_hat'], gloves: ['astral_gloves'], boots: ['winged_boots'], back: ['void_wings', 'astral_wings'], pet: ['pet_red_panda'], effect: ['cobra_snake'], emote: ['disco'] };
   let catalog = null;
   let popularity = {};
 

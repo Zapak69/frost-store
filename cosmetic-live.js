@@ -2,8 +2,8 @@
   const SIZE = 160 * (window.devicePixelRatio > 1.2 ? 2 : 1);
   const DRAWN = SIZE * 2;
   const FRAME_MS = 33;
-  const LOOK = { hat: [-35, 24, 1], gloves: [-28, 18, 0.75], boots: [-38, 20, 1.35], back: [180, 0, 1], pet: [-38, 20, 1], effect: [-38, 24, 1] };
-  const PIVOT = { pet: [0, 0, 0], effect: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
+  const LOOK = { hat: [-35, 24, 1], gloves: [-28, 18, 0.75], boots: [-38, 20, 1.35], back: [180, 0, 1], pet: [-38, 20, 1], effect: [-38, 24, 1], emote: [-28, 12, 1] };
+  const PIVOT = { pet: [0, 0, 0], effect: [0, 0, 0], emote: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
   const VERTEX = '#version 300 es\nin vec3 pos;in vec2 uv;uniform mat3 view;uniform vec3 fit;out vec3 at;out vec2 tex;void main(){at=view*pos;tex=uv;gl_Position=vec4((at.x-fit.x)*fit.z,(at.y-fit.y)*fit.z,-at.z*0.01,1.0);}';
   const FRAGMENT = '#version 300 es\nprecision highp float;in vec3 at;in vec2 tex;uniform sampler2D map;uniform vec2 roll;uniform float lit;out vec4 color;void main(){vec4 c=texture(map,vec2(tex.x,(roll.x+clamp(tex.y,0.001,0.999))/roll.y));if(c.a<0.1)discard;vec3 n=normalize(cross(dFdx(at),dFdy(at)));color=vec4(c.rgb*(lit>0.5?1.0:0.62+0.38*abs(dot(n,vec3(-0.3479,0.7952,0.497)))),1.0);}';
   const items = new Map();
@@ -61,6 +61,7 @@
   function build(slot, bundle) {
     const s = getStage();
     if (!s) return Promise.reject(new Error('no_webgl'));
+    window.Cosmetic3D.link(bundle);
     const gl = s.gl, names = Object.keys(bundle.textures), spread = (LOOK[slot] || LOOK.hat)[2];
     return Promise.all(names.map(function (n) { return window.Cosmetic3D.image(bundle.textures[n]); })).then(function (canvases) {
       const textures = {};
@@ -88,10 +89,11 @@
         });
       });
       const model = { parts: parts, view: viewMatrix(slot) }, v = model.view, span = window.Cosmetic3D.span(bundle.pieces[0]), edges = [[], [], [], []];
-      for (let i = 0; i < 24; i++) {
+      const only = bundle.pieces[0].anims && bundle.pieces[0].anims.walk && slot === 'emote' ? 'walk' : null;
+      for (let i = 0; i < (only ? 48 : 24); i++) {
         const box = [Infinity, Infinity, -Infinity, -Infinity];
         parts.forEach(function (part) {
-          place(part, span * i / 24);
+          place(part, i < 24 ? span * i / 24 : part.piece.anims.walk.length * (i - 24) / 24, i < 24 ? null : only);
           for (let p = 0; p < part.positions.length; p += 3) {
             const a = part.positions[p], b = part.positions[p + 1], c = part.positions[p + 2], x = v[0] * a + v[1] * b + v[2] * c, y = v[3] * a + v[4] * b + v[5] * c;
             box[0] = Math.min(box[0], x);
@@ -102,14 +104,14 @@
         });
         box.forEach(function (n, k) { edges[k].push(n); });
       }
-      const mid = edges.map(function (list, k) { return list.sort(function (a, b) { return a - b; })[slot !== 'effect' ? 12 : k < 2 ? 0 : 23]; });
+      const mid = edges.map(function (list, k) { return list.sort(function (a, b) { return a - b; })[slot !== 'effect' && slot !== 'emote' ? 12 : k < 2 ? 0 : list.length - 1]; });
       model.fit = [(mid[0] + mid[2]) / 2, (mid[1] + mid[3]) / 2, 1.72 / Math.max(mid[2] - mid[0], mid[3] - mid[1], 0.001)];
       return model;
     });
   }
 
-  function place(part, seconds) {
-    window.Cosmetic3D.place(part.piece, part.data, seconds, part.positions, 0);
+  function place(part, seconds, only) {
+    window.Cosmetic3D.place(part.piece, part.data, seconds, part.positions, 0, only);
     for (let i = 0; i < part.positions.length; i++) part.positions[i] += part.shift[i % 3];
   }
 
@@ -124,7 +126,7 @@
     gl.uniform3f(s.names.fit, item.model.fit[0], item.model.fit[1], item.model.fit[2]);
     item.model.parts.forEach(function (part) {
       const roll = frameOf(part.piece.flip, seconds);
-      place(part, seconds);
+      place(part, seconds, item.only);
       gl.bindTexture(gl.TEXTURE_2D, part.texture);
       gl.uniform2f(s.names.roll, roll[0], roll[1]);
       gl.uniform1f(s.names.lit, part.light ? 1 : 0);
@@ -199,7 +201,7 @@
       canvas.width = canvas.height = SIZE;
       canvas.className = img.className;
       canvas.setAttribute('aria-hidden', 'true');
-      const item = { img: img, model: model, ctx: canvas.getContext('2d'), start: performance.now(), seen: true };
+      const item = { img: img, model: model, ctx: canvas.getContext('2d'), start: performance.now(), seen: true, only: img._only || null };
       item.ctx.imageSmoothingQuality = 'high';
       items.set(canvas, item);
       draw(canvas, item, 0);
@@ -214,6 +216,16 @@
       if (!watcher || !window.Cosmetic3D || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       img._live = { slot: slot, url: url };
       watcher.observe(img);
+    },
+    pose: function (wrap, only) {
+      const el = wrap.querySelector('canvas, img'), item = items.get(el);
+      if (item) {
+        item.only = only;
+        item.start = performance.now();
+        wake();
+      } else if (el) {
+        el._only = only;
+      }
     }
   };
 })();

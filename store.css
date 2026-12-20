@@ -782,12 +782,18 @@ nav.nav-scrolled {
   position: absolute; top: 58px; left: 14px; right: 14px; z-index: 2;
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
 }
+.preview-moves--effect {
+  top: 58px;
+}
 .preview-moves[hidden] {
   display: none;
 }
 @media (max-width: 560px) {
   .preview-moves {
     flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; left: 0; right: 0; padding: 0 14px; scrollbar-width: none;
+  }
+  .preview-moves--effect {
+    justify-content: center; justify-content: safe center;
   }
   .preview-move {
     flex: none;
@@ -2193,6 +2199,10 @@ footer {
 .filter-check:has(.rarity-rare) input { --check: #3d96f0; }
 .filter-check:has(.rarity-epic) input { --check: #b366f0; }
 .filter-check:has(.rarity-legendary) input { --check: #f09a1a; }
+.filter-check:has(.dance-music) input { --check: #f06ab8; }
+.filter-check:has(.dance-walkable) input { --check: #35b868; }
+.filter-check:has(.dance-toxic) input { --check: #9dbb1e; }
+.filter-check:has(.dance-classic) input { --check: #8b95a5; }
 @media (forced-colors: active) {
   .filter-check input { appearance: auto; -webkit-appearance: auto; background: none; }
 }
@@ -2685,6 +2695,51 @@ footer {
 .rarity-rare { color: #4fa8ff; }
 .rarity-epic { color: #c77dff; }
 .rarity-legendary { color: #ffb340; }
+.dance-music { color: #ff8fd0; }
+.dance-walkable { color: #5bd68a; }
+.dance-toxic { color: #c4e04b; }
+.dance-classic { color: #b4bcc8; }
+.dance-head {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 14px;
+}
+.dance-head:first-child {
+  margin-top: 0;
+}
+.dance-title {
+  margin: 0; font-size: 20px; font-weight: 700;
+}
+.dance-count {
+  font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.dance-note {
+  flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted);
+}
+.cape-card-preview-wrap.has-tools {
+  position: relative;
+}
+.emote-tools {
+  position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; gap: 6px;
+}
+.emote-tool {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer;
+  color: var(--text); background: rgba(0,0,0,0.55); border: 1px solid var(--border-strong);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.emote-tool svg {
+  width: 16px; height: 16px;
+}
+.emote-tool:hover {
+  border-color: var(--store-accent);
+}
+.emote-tool.is-on {
+  color: #000; background: var(--store-accent); border-color: var(--store-accent);
+}
+.emote-tool:focus-visible {
+  outline: 2px solid var(--store-accent); outline-offset: 2px;
+}
+.emote-tool:disabled {
+  opacity: 0.4; cursor: default;
+}
 .cape-card-tag + .cape-card-tag::before { content: '·'; margin: 0 6px; color: var(--muted); }
 
 .home-collection {

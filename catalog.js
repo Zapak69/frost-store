@@ -3,9 +3,9 @@
   if (!grid) return;
   const Store = window.FrostStore;
   const POPULARITY_URL = 'https://api.frostclient.eu/store/cape-popularity';
-  const SORT_KEY = 'frostStoreSort';
-  const PANEL_KEY = 'frostStoreFiltersHidden';
   const SLOT = document.body.dataset.slot || 'cloak';
+  const SORT_KEY = 'frostStoreSort' + (SLOT === 'emote' ? '.emote' : '');
+  const PANEL_KEY = 'frostStoreFiltersHidden';
   const CATEGORY = Store.category(SLOT);
   const FILTERS_KEY = 'frostStoreFilters.' + SLOT;
   const COLOR_CACHE_KEY = 'frostStoreCapeColors.v1';
@@ -22,6 +22,7 @@
     { key: 'oldest', label: 'Oldest', icon: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') }
   ];
   if (SLOT === 'pet') SORTS.splice(1, 0, { key: 'rarity', label: 'Rarity', icon: svg('<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>') });
+  if (SLOT === 'emote') SORTS.unshift({ key: 'category', label: 'Category', icon: svg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>') });
   const COLORS = [
     { key: 'red', label: 'Red', hex: '#ff453a' },
     { key: 'orange', label: 'Orange', hex: '#ff9f0a' },
@@ -35,7 +36,7 @@
     { key: 'gray', label: 'Gray', hex: '#8e8e93' },
     { key: 'white', label: 'White', hex: '#f5f5f7' }
   ];
-  const STYLES = SLOT === 'pet' ? Store.rarities : [
+  const STYLES = SLOT === 'pet' ? Store.rarities : SLOT === 'emote' ? Store.dances : [
     { key: 'wings', label: 'Wings' },
     { key: 'backpack', label: 'Backpacks' },
     { key: 'weapon', label: 'Weapons' },
@@ -46,8 +47,8 @@
   let catalog = null;
   let popularity = {};
   let colorsById = {};
-  let sortMode = readLocal(SORT_KEY) || 'newest';
-  if (!SORTS.some(function (s) { return s.key === sortMode; })) sortMode = 'newest';
+  let sortMode = readLocal(SORT_KEY);
+  if (!SORTS.some(function (s) { return s.key === sortMode; })) sortMode = SLOT === 'emote' ? 'category' : 'newest';
   const filters = { styles: [], colors: [], type: [], avail: [], hideOwned: true, query: '' };
   (function restoreFilters() {
     let saved = null;
@@ -96,9 +97,10 @@
     return cape.store && (cape.store.price === 0 || cape.store.price === 'free');
   }
 
-  function styleOf(cape) {
+  function stylesOf(cape) {
+      if (SLOT === 'emote') return Store.dancesOf(cape);
       const key = SLOT === 'pet' ? cape.rarity : cape.style;
-      return STYLES.some(function (s) { return s.key === key; }) ? key : 'other';
+      return [STYLES.some(function (s) { return s.key === key; }) ? key : 'other'];
   }
 
   function renderStyles() {
@@ -106,14 +108,14 @@
     if (!wrap) return;
     const counts = {};
     storeCapes().forEach(function (cape) {
-        counts[styleOf(cape)] = (counts[styleOf(cape)] || 0) + 1;
+        stylesOf(cape).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; });
     });
     filters.styles = filters.styles.filter(function (k) { return counts[k]; });
     wrap.innerHTML = '';
     STYLES.filter(function (s) { return counts[s.key]; }).forEach(function (s) {
       const label = document.createElement('label');
       label.className = 'filter-check';
-      label.innerHTML = '<input type="checkbox" data-filter="styles" value="' + s.key + '"/><span' + (SLOT === 'pet' ? ' class="rarity-' + s.key + '"' : '') + '>' + s.label + '</span><span class="filter-check-count">' + counts[s.key] + '</span>';
+      label.innerHTML = '<input type="checkbox" data-filter="styles" value="' + s.key + '"/><span' + (SLOT === 'pet' ? ' class="rarity-' + s.key + '"' : SLOT === 'emote' ? ' class="dance-' + s.key + '"' : '') + '>' + s.label + '</span><span class="filter-check-count">' + counts[s.key] + '</span>';
       bindFilter(label.firstChild);
       wrap.appendChild(label);
     });
@@ -132,7 +134,7 @@
 
   function matches(cape, profile) {
     if (filters.query && String(cape.name || cape.id).toLowerCase().indexOf(filters.query) === -1) return false;
-    if (filters.styles.length && filters.styles.indexOf(styleOf(cape)) === -1) return false;
+    if (filters.styles.length && !stylesOf(cape).some(function (k) { return filters.styles.indexOf(k) !== -1; })) return false;
     if (filters.colors.length) {
       const own = colorsById[cape.id] || [];
       if (!filters.colors.some(function (c) { return own.indexOf(c) !== -1; })) return false;
@@ -199,6 +201,7 @@
         return pb - pa || byNewest(a, b);
       },
       newest: byNewest,
+      category: byNewest,
       oldest: function (a, b) {
           return byNewest(b, a);
       }
@@ -225,7 +228,8 @@
       grid.appendChild(empty);
     }
     grid.classList.toggle('show-mature', filters.type.indexOf('mature') !== -1);
-    visible.forEach(function (cape) {
+    if (SLOT === 'emote') Store.hushEmotes();
+    const addCard = function (cape) {
       const card = Store.buildCapeCard(cape, profile);
       if (cape.mature === true) {
         card.classList.add('cape-card--mature');
@@ -236,7 +240,23 @@
         if (wrap) wrap.appendChild(tag);
       }
       grid.appendChild(card);
-    });
+    };
+    if (SLOT === 'emote' && sortMode === 'category') {
+      const shown = filters.styles.length ? STYLES.filter(function (s) { return filters.styles.indexOf(s.key) !== -1; }) : STYLES;
+      const left = visible.slice();
+      shown.forEach(function (s) {
+        const own = left.filter(function (c) { return stylesOf(c).indexOf(s.key) !== -1; });
+        if (!own.length) return;
+        own.forEach(function (c) { left.splice(left.indexOf(c), 1); });
+        const head = document.createElement('div');
+        head.className = 'dance-head';
+        head.innerHTML = '<h2 class="dance-title dance-' + s.key + '">' + s.label + '</h2><span class="dance-count">' + own.length + '</span><p class="dance-note">' + s.note + '</p>';
+        grid.appendChild(head);
+        own.forEach(addCard);
+      });
+    } else {
+      visible.forEach(addCard);
+    }
     document.getElementById('catalogCount').textContent = visible.length === all.length
       ? all.length + ' ' + noun
       : visible.length + ' of ' + all.length + ' ' + noun;
@@ -375,6 +395,7 @@
 
   function renderSwatches() {
     const wrap = document.getElementById('colorFilters');
+    if (!wrap) return;
     const present = {};
     Object.keys(colorsById).forEach(function (id) {
       colorsById[id].forEach(function (c) {

@@ -52,7 +52,7 @@
       grid.appendChild(empty);
       return;
     }
-    if (note) note.textContent = owned.some(function (c) { return c.slot; }) ? 'Hats, gloves, boots, backblings, pets and effects: ' + Store.wearNote({ slot: 'hat' }).replace('Wear it', 'wear them') : '';
+    if (note) note.textContent = owned.some(function (c) { return c.slot; }) ? 'Hats, gloves, boots, backblings, pets, effects and emotes: ' + Store.wearNote({ slot: 'hat' }).replace('Wear it', 'wear them') : '';
     Store.categories.forEach(function (cat) {
       const items = owned.filter(function (c) { return (c.slot || 'cloak') === cat.slot; });
       if (!items.length) return;

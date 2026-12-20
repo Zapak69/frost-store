@@ -665,7 +665,8 @@
     const meta = document.createElement('div');
     meta.className = 'detail-meta';
     const rarity = Store.rarityOf(cape);
-    const rows = rarity ? [] : [['Animated', cape.animated ? 'Yes' : 'No']];
+    const dances = Store.dancesOf(cape), dance = Store.dances.filter(function (d) { return dances.indexOf(d.key) !== -1; });
+    const rows = rarity ? [] : dance.length ? [['Category', dance.map(function (d) { return d.label; }).join(', '), 'dance-' + dance[0].key]] : [['Animated', cape.animated ? 'Yes' : 'No']];
     if (store.releaseDate) rows.unshift(['Release date', formatDate(store.releaseDate)]);
     if (rarity) rows.unshift(['Rarity', rarity.label, 'rarity-' + rarity.key]);
     else if (cape.slot) rows.unshift(['Type', Store.kindLabel(cape)]);
@@ -844,6 +845,7 @@
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', 'Pet animations');
     const play = function (name) {
+      stage.move = name;
       stage.show(name);
       Array.from(bar.children).forEach(function (b) {
         b.classList.toggle('is-on', b.dataset.move === name);
@@ -875,6 +877,102 @@
     paint();
     previewPanel.appendChild(bar);
     previewPanel.appendChild(toggle);
+  }
+
+  function buildEmoteMusic(stage) {
+    const tune = stage && Store.emoteTune(cape);
+    if (!tune) return;
+    const toggle = document.createElement('button');
+    let on = false, ready = false;
+    toggle.type = 'button';
+    toggle.className = 'preview-anim-toggle';
+    toggle.innerHTML = '<span>Music</span><span class="preview-anim-switch"></span>';
+    const paint = function () {
+      toggle.classList.toggle('on', on);
+      toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toggle.title = on ? 'Turn the music off' : 'Dance with the music';
+    };
+    const play = function () {
+      stage.show(stage.move === 'walk' ? 'walk' : 'dance');
+      tune.play();
+    };
+    toggle.addEventListener('click', function () {
+      on = !on;
+      paint();
+      if (!on) return tune.stop();
+      tune.load().then(function () {
+        ready = true;
+        if (on && !document.hidden) play();
+      }).catch(function () {
+          on = false;
+          paint();
+          toggle.disabled = true;
+          toggle.firstChild.textContent = 'Music not available here';
+      });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!on || !ready) return;
+      if (document.hidden) tune.stop();
+      else play();
+    });
+    paint();
+    previewPanel.appendChild(toggle);
+  }
+
+  function buildEffectMoves(viewer, stage) {
+    if (!stage || stage.names.length < 2) return;
+    const bar = document.createElement('div');
+    bar.className = 'preview-moves preview-moves--effect';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Effect animations');
+    const play = function (name) {
+      stage.show(name);
+      viewer.animation = (name === 'walk' || name === 'swim') && skinview3d.WalkingAnimation ? new skinview3d.WalkingAnimation() : null;
+      if (name !== 'walk' && name !== 'swim' && viewer.playerObject.resetJoints) viewer.playerObject.resetJoints();
+      viewer.zoom = stage.zooms[name];
+      Array.from(bar.children).forEach(function (b) {
+        b.classList.toggle('is-on', b.dataset.move === name);
+        b.setAttribute('aria-pressed', b.dataset.move === name ? 'true' : 'false');
+      });
+    };
+    const order = ['idle', 'walk', 'jump', 'swim', 'fly'];
+    stage.names.slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).forEach(function (name) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preview-move';
+      b.dataset.move = name;
+      b.textContent = moveLabel(name, false);
+      b.addEventListener('click', function () { play(name); });
+      bar.appendChild(b);
+    });
+    play(bar.firstChild.dataset.move);
+    previewPanel.appendChild(bar);
+  }
+
+  function buildEmoteMoves(stage) {
+    if (!stage || stage.names.indexOf('walk') === -1) return;
+    const bar = document.createElement('div');
+    bar.className = 'preview-moves preview-moves--effect';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Emote animations');
+    const play = function (name) {
+      stage.show(name);
+      Array.from(bar.children).forEach(function (b) {
+        b.classList.toggle('is-on', b.dataset.move === name);
+        b.setAttribute('aria-pressed', b.dataset.move === name ? 'true' : 'false');
+      });
+    };
+    ['dance', 'walk'].forEach(function (name) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preview-move';
+      b.dataset.move = name;
+      b.textContent = moveLabel(name, false);
+      b.addEventListener('click', function () { play(name); });
+      bar.appendChild(b);
+    });
+    play('dance');
+    previewPanel.appendChild(bar);
   }
 
   function startCapeAnimation(viewer) {
@@ -923,6 +1021,7 @@
       const view = window.Cosmetic3D.view(cape.slot);
       viewer.zoom = view.zoom;
       viewer.playerObject.rotation.y = view.turn;
+      if (cape.slot === 'emote') viewer.autoRotate = false;
     }
     viewer.controls.addEventListener('start', function () {
         viewer.autoRotate = false;
@@ -942,6 +1041,14 @@
       updateSkinMenuState();
       if (!cape.slot) buildElytraToggle(viewer);
       if (cape.slot === 'pet') buildPetMoves(viewer, loaded[1].stage);
+      if (cape.slot === 'emote' && loaded[1].stage) viewer.zoom = loaded[1].stage.zoom;
+      if (cape.slot === 'emote' && cape.music) buildEmoteMusic(loaded[1].stage);
+      if (cape.slot === 'emote' && cape.walk && loaded[1].stage) {
+        viewer.zoom = loaded[1].stage.zoom * 0.92;
+        viewer.playerObject.position.y -= 3;
+        buildEmoteMoves(loaded[1].stage);
+      }
+      if (cape.slot === 'effect') buildEffectMoves(viewer, loaded[1].stage);
       startCapeAnimation(viewer);
     }).catch(function () {
       viewerStarted = false;

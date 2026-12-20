@@ -1,6 +1,6 @@
 (function () {
-  const PARTS = { head: ['head', 0], body: ['body', 6], right_arm: ['rightArm', 0], left_arm: ['leftArm', 0], right_leg: ['rightLeg', 0], left_leg: ['leftLeg', 0], pet: ['body', 6], effect: ['body', 6] };
-  const VIEW = { hat: { turn: 0.5, zoom: 0.7 }, gloves: { turn: 0.45, zoom: 0.9 }, boots: { turn: 0.6, zoom: 0.9 }, back: { turn: Math.PI, zoom: 0.8 }, pet: { turn: 0.5, zoom: 0.64 }, effect: { turn: 0.5, zoom: 0.72 } };
+  const PARTS = { head: ['head', 0], body: ['body', 6], right_arm: ['rightArm', 0], left_arm: ['leftArm', 0], right_leg: ['rightLeg', 0], left_leg: ['leftLeg', 0], pet: ['body', 6], effect: [null, 8], emote: [null, 8] };
+  const VIEW = { hat: { turn: 0.5, zoom: 0.7 }, gloves: { turn: 0.45, zoom: 0.9 }, boots: { turn: 0.6, zoom: 0.9 }, back: { turn: Math.PI, zoom: 0.8 }, pet: { turn: 0.5, zoom: 0.64 }, effect: { turn: 0.5, zoom: 0.72 }, emote: { turn: 0.35, zoom: 0.72 } };
   const PLAYER_EDGE = 9.5;
   const CORNERS = [
     [[1, 1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]],
@@ -37,7 +37,7 @@
   const ROLES = /^(idle|walk|run|fly|hover|swim|fall|dive|jump|sit|lie|sleep)$/;
 
   function playlist(piece) {
-    const anims = piece.anims || {}, calm = anims.idle || anims.hover || anims.fly || anims.flap;
+    const anims = piece.anims || {}, calm = anims.dance || anims.idle || anims.hover || anims.fly || anims.flap;
     if (!calm) return [];
     if (piece.part !== 'pet') return [{ anim: calm, time: calm.length || 1 }];
     const rest = { anim: calm, time: (calm.length || 1) * Math.max(1, Math.round(4 / (calm.length || 1))) };
@@ -54,7 +54,12 @@
     const chosen = only && (piece.anims || {})[only];
     if (chosen && !chosen.once) return { anim: chosen, at: seconds / (chosen.length || 1) };
     if (chosen) {
-      const calm = piece.anims.idle || chosen, t = seconds % (chosen.length + 0.9);
+      const dance = piece.anims.dance, lead = 1.2;
+      if (only === 'end' && dance) {
+        const t = seconds % (chosen.length + lead + 0.5);
+        return t < lead ? { anim: dance, at: 1 - (lead - t) / dance.length } : { anim: chosen, at: (t - lead) / chosen.length };
+      }
+      const calm = dance || piece.anims.idle || chosen, t = seconds % (chosen.length + 0.9);
       return t < chosen.length || calm === chosen ? { anim: chosen, at: t / chosen.length } : { anim: calm, at: (t - chosen.length) / (calm.length || 1) };
     }
     const list = playlist(piece);
@@ -63,9 +68,20 @@
     return list.length ? { anim: list[i].anim, at: t / (list[i].anim.length || 1) } : null;
   }
 
+  function settled(track, at, once) {
+    if (!track) return at;
+    if (once) {
+      const end = track.length / 3 - 1, k = Math.min(end - 1, Math.floor(Math.min(1, at) * end));
+      return k >= 0 && at < 1 && [0, 1, 2].some(function (a) { return Math.abs(track[k * 3 + 3 + a] - track[k * 3 + a]) > 5; }) ? (k + 0.001) / end : at;
+    }
+    const count = track.length / 3, i = Math.floor(at % 1 * count) % count, j = (i + 1) % count;
+    return [0, 1, 2].some(function (a) { return Math.abs(track[j * 3 + a] - track[i * 3 + a]) > 5; }) ? (i + 0.001) / count : at;
+  }
+
   function pose(piece, seconds, only) {
-    const now = playing(piece, seconds, only), anim = now && now.anim, at = now ? now.at : 0, once = !!(anim && anim.once), out = [];
+    const now = playing(piece, seconds, only), anim = now && now.anim, time = now ? now.at : 0, once = !!(anim && anim.once), out = [];
     piece.bones.forEach(function (row, b) {
+      const at = (piece.part === 'effect' || piece.part === 'emote') && anim && anim.moves ? settled(anim.moves[b], time, once) : time;
       const spin = anim && anim.tracks[b] ? sample(anim.tracks[b], at, once, true) : [0, 0, 0], move = anim && anim.moves && anim.moves[b] ? sample(anim.moves[b], at, once) : null, grow = anim && anim.scales && anim.scales[b] ? sample(anim.scales[b], at, once) : null;
       const local = matrix((row[4] || 0) + spin[0], (row[5] || 0) + spin[1], (row[6] || 0) + spin[2], row.slice(1, 4), move, grow);
       out.push(row[0] >= 0 ? multiply(out[row[0]], local) : local);
@@ -163,9 +179,37 @@
     return box;
   }
 
+  function effectStage(viewer, parts, meshes) {
+    const own = parts.filter(function (p) { return p.piece.part === 'effect'; }), skin = viewer.playerObject.skin, home = skin.position.clone();
+    if (!own.length) return null;
+    const anims = own[0].piece.anims || {}, names = Object.keys(anims), zooms = {}, drops = {};
+    names.forEach(function (n) {
+      const box = bounds(own, [n], 20), lying = n === 'fly' || n === 'swim', reach = Math.hypot(Math.max(-box[0][0], box[0][1]), Math.max(-box[2][0], box[2][1], lying ? 30 : 0));
+      const up = lying ? 14 : 0, high = lying ? Math.max(0, box[1][1] + up) : Math.max(n === 'jump' ? 28 : 16, box[1][1]), low = lying ? Math.min(-8, box[1][0] + up) : Math.min(-16, box[1][0]);
+      zooms[n] = Math.min(0.66, 27 / Math.max(20, reach * 2), 22 / (high - low));
+      drops[n] = -(high + low) / 2 - 3.2 / zooms[n];
+    });
+    const stage = { only: null, since: performance.now(), names: names, zooms: zooms };
+    stage.pose = function () {
+      const lying = stage.only === 'fly' || stage.only === 'swim', t = (performance.now() - stage.since) / 1000 % ((anims.jump ? anims.jump.length : 0) + 0.9) / 0.6, lift = lying ? 14 : stage.only === 'jump' && t < 1 ? 48 * t * (1 - t) : 0;
+      skin.rotation.x = lying ? Math.PI / 2 : 0;
+      if (stage.only === 'fly') skin.position.set(home.x, lift - 16, home.z + 24);
+      else if (stage.only === 'swim') skin.position.set(home.x, lift - 11.2, home.z + 8);
+      else skin.position.set(home.x, home.y + lift, home.z);
+      meshes.forEach(function (m) { m.position.y = lift; });
+    };
+    stage.show = function (name) {
+      stage.only = name && anims[name] ? name : null;
+      stage.since = performance.now();
+      viewer.playerObject.position.y = stage.only ? drops[stage.only] : 0;
+      stage.pose();
+    };
+    return stage;
+  }
+
   function petStage(viewer, bundle, parts, meshes) {
     const pet = parts.filter(function (p) { return p.piece.part === 'pet'; });
-    if (!pet.length) return null;
+    if (!pet.length) return effectStage(viewer, parts, meshes);
     const anims = pet[0].piece.anims || {}, names = Object.keys(anims), beside = Math.min(0, -PLAYER_EDGE - bounds(pet, [null], 48)[0][1]), box = names.length ? bounds(pet, names, 10) : null;
     const size = box ? Math.max(box[1][1] - box[1][0], box[0][1] - box[0][0], box[2][1] - box[2][0]) : 1;
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return viewer.playerObject.skin[n]; });
@@ -185,6 +229,69 @@
       settle();
     };
     settle();
+    return stage;
+  }
+
+  function link(bundle) {
+    bundle.pieces.forEach(function (p) {
+      const lead = p.rig === undefined ? null : bundle.pieces[p.rig];
+      if (!lead) return;
+      p.bones = lead.bones;
+      p.anims = lead.anims;
+    });
+    return bundle;
+  }
+
+  const LIMBS = { head: [24, 32, 32, 0, 0.5], hip: [12, 24, 0, 16, 0.25], waist: [12, 24, 0, 16, 0.25], chest: [12, 24, 0, 16, 0.25], right_arm: [12, 24, 0, 16, 0.25], left_arm: [12, 24, 16, 0, 0.25], right_leg: [0, 12, 0, 16, 0.25], left_leg: [0, 12, -16, 0, 0.25] };
+  const THIN = { 0: [0, 4], 4: [4, 3], 8: [7, 4], 12: [11, 3] };
+
+  function dressed(piece, body, slim) {
+    const limbOf = {}, cubes = [];
+    Object.keys(body).forEach(function (n) { limbOf[body[n]] = n.replace('fore', ''); });
+    piece.cubes.forEach(function (source) {
+      const name = limbOf[source[0]], limb = LIMBS[name], c = source.slice();
+      if (!limb) return;
+      if (slim && /_arm$/.test(name)) {
+        const right = name === 'right_arm', origin = right ? 40 : 32;
+        if (right) c[6] = c[3] + 3;
+        else c[3] = c[6] - 3;
+        for (let k = 15, i = 0; i < 6; i++, k += 4) {
+          const a = c[k] * 64 - origin, b = c[k + 2] * 64 - origin, lane = Math.min(a, b), thin = i === 5 && lane === 8 ? [7, 3] : THIN[lane];
+          if (!thin) continue;
+          c[k] = (origin + thin[0] + (a > b ? thin[1] : 0)) / 64;
+          c[k + 2] = (origin + thin[0] + (a > b ? 0 : thin[1])) / 64;
+        }
+      }
+      cubes.push(c);
+      const o = c.slice(), low = c[4] === limb[0], high = c[7] === limb[1];
+      o[2] = 15 | (high ? 16 : 0) | (low ? 32 : 0) | c[2] & ~63;
+      [3, 5].forEach(function (a) { o[a] -= limb[4]; o[a + 3] += limb[4]; });
+      if (low) o[4] -= limb[4];
+      if (high) o[7] += limb[4];
+      const shown = [];
+      for (let k = 15, i = 0; i < 6; i++, k += 4) if (o[2] & 1 << i) shown.push(o[k] + limb[2] / 64, o[k + 1] + limb[3] / 64, o[k + 2] + limb[2] / 64, o[k + 3] + limb[3] / 64);
+      cubes.push(o.slice(0, 15).concat(shown));
+    });
+    return Object.assign({}, piece, { cubes: cubes });
+  }
+
+  function emoteStage(viewer, parts) {
+    const own = parts.filter(function (p) { return p.piece.part === 'emote'; });
+    if (!own.length) return null;
+    const anims = own[0].piece.anims, names = ['dance', 'walk', 'start', 'end'].filter(function (n) { return anims[n]; }), skin = viewer.playerObject.skin, box = bounds(own, names.slice(0, anims.walk ? 2 : 1), 24);
+    const reach = Math.hypot(Math.max(-box[0][0], box[0][1]), Math.max(-box[2][0], box[2][1])), high = Math.max(16, box[1][1]), low = Math.min(-16, box[1][0]);
+    const stage = { only: null, since: performance.now(), names: names, zoom: Math.min(0.72, 27 / Math.max(20, reach * 2), 23 / (high - low)) };
+    const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return skin[n]; });
+    layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = false; });
+    viewer.playerObject.position.y = -(high + low) / 2;
+    stage.show = function (name) {
+      stage.only = name && anims[name] ? name : null;
+      stage.since = performance.now();
+    };
+    stage.free = function () {
+      viewer.playerObject.position.y = 0;
+      layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = true; });
+    };
     return stage;
   }
 
@@ -244,6 +351,7 @@
   }
 
   function attach(viewer, bundle) {
+    link(bundle);
     const names = Object.keys(bundle.textures);
     return Promise.all(names.map(function (n) { return image(bundle.textures[n]); })).then(function (canvases) {
       const cape = viewer.playerObject.cape.cape, Mesh = cape.constructor, Geometry = Object.getPrototypeOf(cape.geometry.constructor), Attribute = cape.geometry.attributes.position.constructor, Material = cape.material.constructor;
@@ -256,11 +364,13 @@
       });
       const meshes = [], parts = [];
       let stage = null;
-      bundle.pieces.forEach(function (piece) {
-        const part = PARTS[piece.part], map = textures[piece.tex];
+      bundle.pieces.forEach(function (source) {
+        const skin = viewer.playerObject.skin, own = !!(source.skin && bundle.body), part = PARTS[source.part], map = textures[source.tex];
+        let slim = skin.modelType === 'slim';
+        const piece = own ? dressed(source, bundle.body, slim) : source;
         if (!part || !map) return;
         [false, true].forEach(function (light) {
-          const data = collect(piece, light);
+          let data = collect(piece, light);
           if (!data.index.length) return;
           const geometry = new Geometry(), positions = new Attribute(new Float32Array(data.points.length * 3), 3);
           place(piece, data, 0, positions.array, part[1]);
@@ -274,24 +384,36 @@
           parts.push({ piece: piece, data: data, offset: part[1] });
           if (piece.anims || piece.flip) mesh.onBeforeRender = function () {
             const only = stage && stage.only, seconds = (performance.now() - (only ? stage.since : start)) / 1000;
+            if (only === 'jump' && stage.pose) stage.pose();
             if (piece.flip && strips[piece.tex].show(seconds)) map.needsUpdate = true;
             if (!piece.anims) return;
+            if (own && skin.map && material.map !== skin.map) {
+              material.map = skin.map;
+              material.needsUpdate = true;
+            }
+            if (own && slim !== (skin.modelType === 'slim')) {
+              slim = !slim;
+              data = collect(dressed(source, bundle.body, slim), light);
+              geometry.attributes.uv.array.set(data.uvs);
+              geometry.attributes.uv.needsUpdate = true;
+            }
             place(piece, data, seconds, positions.array, part[1], only);
             positions.needsUpdate = true;
             geometry.computeVertexNormals();
           };
-          viewer.playerObject.skin[part[0]].add(mesh);
+          (part[0] ? viewer.playerObject.skin[part[0]] : viewer.playerObject).add(mesh);
           meshes.push(mesh);
           made.push(geometry, material);
         });
       });
-      stage = petStage(viewer, bundle, parts, meshes);
+      stage = emoteStage(viewer, parts) || petStage(viewer, bundle, parts, meshes);
       const undo = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map(function (part) {
         const end = cover(bundle.pieces, part);
         return end === Infinity ? null : tuck(viewer.playerObject.skin[PARTS[part][0]], end);
       }).filter(Boolean);
       return { stage: stage, dispose: function () {
         if (stage) stage.show(null);
+        if (stage && stage.free) stage.free();
         undo.forEach(function (f) { f(); });
         meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); });
         made.forEach(function (m) { m.dispose(); });
@@ -301,6 +423,7 @@
 
   window.Cosmetic3D = {
     attach: attach,
+    link: link,
     collect: collect,
     place: place,
     image: image,

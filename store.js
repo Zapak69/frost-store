@@ -54,7 +54,8 @@
     { slot: 'boots', title: 'Boots', one: 'pair of boots', many: 'pairs of boots', href: '/boots' },
     { slot: 'back', title: 'Backblings', one: 'backbling', many: 'backblings', href: '/backblings' },
     { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets' },
-    { slot: 'effect', title: 'Effects', one: 'effect', many: 'effects', href: '/effects' }
+    { slot: 'effect', title: 'Effects', one: 'effect', many: 'effects', href: '/effects' },
+    { slot: 'emote', title: 'Emotes', one: 'emote', many: 'emotes', href: '/emotes' }
   ];
   function category(slot) {
       return CATEGORIES.find(function (c) { return c.slot === (slot || 'cloak'); }) || CATEGORIES[0];
@@ -63,10 +64,11 @@
       return !!cape && !cape.store && cape.hidden !== true && cape.tag === 'locked' && /^coming soon$/i.test(String(cape.lockText || '').trim());
   }
   function wearNote(cape) {
+    if (cape && cape.slot === 'emote') return (cape.walk ? 'You can walk around while you dance. ' : '') + 'Put it in your emote wheel and dance in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
     if (cape && cape.slot) return 'Wear it in the Wardrobe in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
     return WARDROBE_IN_ALL_VERSIONS ? 'Put it on in the Wardrobe in the game.' : 'Equip it in the Frost Launcher.';
   }
-  const KINDS = { hat: 'Hat', gloves: 'Gloves', boots: 'Boots', back: 'Backbling', pet: 'Pet', effect: 'Effect' };
+  const KINDS = { hat: 'Hat', gloves: 'Gloves', boots: 'Boots', back: 'Backbling', pet: 'Pet', effect: 'Effect', emote: 'Emote' };
   const RARITIES = [
     { key: 'legendary', label: 'Legendary' },
     { key: 'epic', label: 'Epic' },
@@ -75,6 +77,17 @@
   ];
   function rarityOf(cape) {
       return (cape && cape.slot === 'pet' && RARITIES.find(function (r) { return r.key === cape.rarity; })) || null;
+  }
+  const DANCES = [
+    { key: 'music', label: 'With music', tag: 'Music', note: 'The dance has its own song and players around you hear it too.' },
+    { key: 'walkable', label: 'Walkable', tag: 'Walkable', note: 'Keep dancing while you walk around.' },
+    { key: 'toxic', label: 'Toxic', tag: 'Toxic', note: 'For the moment right after a win.' },
+    { key: 'classic', label: 'Classic', tag: '', note: 'Simple moves for every day.' }
+  ];
+  function dancesOf(cape) {
+      if (!cape || cape.slot !== 'emote') return [];
+      const keys = [cape.music && 'music', cape.walk && 'walkable', cape.toxic && 'toxic'].filter(Boolean);
+      return keys.length ? keys : ['classic'];
   }
   function kindLabel(cape) {
       return (cape && KINDS[cape.slot]) || 'Cloak';
@@ -1165,6 +1178,10 @@
     kindLabel: kindLabel,
     rarities: RARITIES,
     rarityOf: rarityOf,
+    dances: DANCES,
+    dancesOf: dancesOf,
+    emoteTune: emoteTune,
+    hushEmotes: function () { if (hushCard) hushCard(); },
     wording: wording,
     countLabel: countLabel,
     displayName: displayName,
@@ -1562,11 +1579,111 @@
     return img;
   }
 
+  let tuneContext = null;
+  function emoteTune(cape) {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!cape.music || !Context) return null;
+    let track = null, source = null;
+    const stop = function () {
+      if (source) source.stop();
+      source = null;
+    };
+    return {
+      load: function () {
+        tuneContext = tuneContext || new Context();
+        const ready = track ? null : fetch(capeFileUrl(Object.assign({}, cape, { rev: cape.music }), 'cosmetics/' + cape.id + '.ogg'), { cache: 'force-cache' }).then(function (r) {
+          if (!r.ok) throw new Error('http_' + r.status);
+          return r.arrayBuffer();
+        }).then(function (data) {
+            return new Promise(function (done, fail) { tuneContext.decodeAudioData(data, done, fail); });
+        }).then(function (buffer) { track = buffer; });
+        return Promise.all([tuneContext.resume(), ready]);
+      },
+      play: function () {
+        stop();
+        const gain = tuneContext.createGain();
+        gain.gain.value = 0.35;
+        source = tuneContext.createBufferSource();
+        source.buffer = track;
+        source.loop = true;
+        source.connect(gain).connect(tuneContext.destination);
+        source.start();
+      },
+      stop: stop
+    };
+  }
+
+  let hushCard = null;
+  function buildEmoteTools(cape, wrap) {
+    const tune = emoteTune(cape), live = window.CosmeticLive;
+    if (!tune && !(cape.walk && live)) return;
+    const bar = document.createElement('div');
+    bar.className = 'emote-tools';
+    const add = function (label, icon, press) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emote-tool';
+      b.innerHTML = icon;
+      const paint = function (on) {
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      };
+      b.title = label;
+      b.setAttribute('aria-label', label + ', ' + (cape.name || cape.id));
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        press(paint, b);
+      });
+      paint(false);
+      bar.appendChild(b);
+    };
+    if (cape.walk && live) {
+      let walking = false;
+      add('Walking animation', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M12.5 8.500 10.500 14l3.500 3 1 5"/><path d="M10.500 14 9 18l-3 3.500"/><path d="M12.500 8.500 8.500 10.500 7.500 14"/><path d="m12.500 8.500 2.500 3.500 3 1"/></svg>', function (paint) {
+        walking = !walking;
+        live.pose(wrap, walking ? 'walk' : null);
+        paint(walking);
+      });
+    }
+    if (tune) {
+      let on = false;
+      add('Music', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>', function (paint, b) {
+        const off = function () {
+          on = false;
+          tune.stop();
+          paint(false);
+          if (hushCard === off) hushCard = null;
+        };
+        if (on) return hushCard ? hushCard() : off();
+        if (hushCard) hushCard();
+        hushCard = off;
+        on = true;
+        paint(true);
+        tune.load().then(function () {
+          if (!on || hushCard !== off || !wrap.isConnected) return;
+          if (live) live.pose(wrap, null);
+          tune.play();
+        }).catch(function () {
+            off();
+            b.disabled = true;
+            b.title = 'Music not available here';
+        });
+      });
+    }
+    wrap.classList.add('has-tools');
+    wrap.appendChild(bar);
+  }
+  document.addEventListener('visibilitychange', function () {
+      if (document.hidden && hushCard) hushCard();
+  });
+
   function buildCapePreview(cape) {
     if (cape.slot) {
       const wrap = document.createElement('div');
       wrap.className = 'cape-card-preview-wrap';
       wrap.appendChild(cosmeticImage(cape, 'cape-card-preview-img is-cosmetic'));
+      if (cape.slot === 'emote') buildEmoteTools(cape, wrap);
       return wrap;
     }
     if (cape.animated) return buildAnimatedCapePreview(cape);
@@ -1623,7 +1740,9 @@
     const rarity = rarityOf(cape);
     if (rarity) addTag(rarity.label + ' ' + kindLabel(cape), 'rarity-' + rarity.key);
     else if (cape.slot) addTag(kindLabel(cape), 'tag-static');
-    if (cape.animated && !rarity) addTag('Animated', 'tag-animated');
+    const dances = DANCES.filter(function (d) { return d.tag && dancesOf(cape).indexOf(d.key) !== -1; });
+    dances.forEach(function (d) { addTag(d.tag, 'dance-' + d.key); });
+    if (cape.animated && !rarity && cape.slot !== 'emote') addTag('Animated', 'tag-animated');
     else if (!cape.slot) addTag('Static', 'tag-static');
     card.appendChild(tags);
     const pill = owned ? { text: 'Owned', cls: 'pill-owned' } : pricePill(cape);
