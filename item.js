@@ -902,18 +902,21 @@
     previewPanel.appendChild(toggle);
   }
 
+  const MUSIC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path class="preview-music-off" d="M3 3l18 18"/></svg>';
+
   function buildEmoteMusic(stage) {
     const tune = stage && Store.emoteTune(cape);
     if (!tune) return;
     const toggle = document.createElement('button');
     let on = false, ready = false, waiting = true;
     toggle.type = 'button';
-    toggle.className = 'preview-anim-toggle';
-    toggle.innerHTML = '<span>Music</span><span class="preview-anim-switch"></span>';
+    toggle.className = 'preview-music';
+    toggle.innerHTML = MUSIC_ICON;
     const paint = function () {
       toggle.classList.toggle('on', on);
       toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
       toggle.title = on ? 'Turn the music off' : 'Dance with the music';
+      toggle.setAttribute('aria-label', toggle.title);
     };
     const play = function () {
       stage.show(stage.move === 'walk' ? 'walk' : 'dance');
@@ -923,7 +926,8 @@
       on = waiting = false;
       paint();
       toggle.disabled = true;
-      toggle.firstChild.textContent = 'Music not available here';
+      toggle.title = 'Music not available here';
+      toggle.setAttribute('aria-label', toggle.title);
     };
     const begin = function () {
       return tune.load().then(function () {

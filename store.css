@@ -778,6 +778,20 @@ nav.nav-scrolled {
 .preview-anim-toggle.on .preview-anim-switch::after {
   transform: translateX(13px);
 }
+.preview-music {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+  color: var(--text); background: rgba(0,0,0,0.55); border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.2s;
+}
+.preview-music svg { width: 18px; height: 18px; }
+.preview-music:hover { border-color: var(--store-accent); transform: scale(1.05); }
+.preview-music.on { color: #000; background: var(--store-accent); border-color: var(--store-accent); }
+.preview-music .preview-music-off { transition: opacity 0.2s; }
+.preview-music.on .preview-music-off { opacity: 0; }
+.preview-music:focus-visible { outline: 2px solid var(--store-accent); outline-offset: 2px; }
+.preview-music:disabled { opacity: 0.4; cursor: default; transform: none; }
 .preview-moves {
   position: absolute; top: 58px; left: 14px; right: 14px; z-index: 2;
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
