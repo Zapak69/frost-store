@@ -215,8 +215,9 @@
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return viewer.playerObject.skin[n]; });
     const stage = { only: null, since: performance.now(), names: names, fly: !!(bundle.pet && bundle.pet.fly) };
     const settle = function () {
-      const alone = stage.only !== null;
+      const alone = stage.only !== null && !stage.roaming;
       layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = !alone; });
+      if (stage.roaming) return;
       meshes.forEach(function (m) {
         if (!alone) m.position.set(beside, 0, 0);
         else m.position.set(-(box[0][0] + box[0][1]) / 2, -3.5 - (box[1][0] + box[1][1]) / 2, -(box[2][0] + box[2][1]) / 2);
@@ -224,6 +225,74 @@
     };
     stage.zoom = Math.min(2, 24 / size);
     stage.reach = -beside - calm[0][0];
+    stage.half = Math.max(calm[0][1] - calm[0][0], calm[2][1] - calm[2][0]) / 2;
+    stage.ring = PLAYER_EDGE + stage.half * 0.7;
+    stage.roam = function () {
+      if (stage.roaming) return;
+      stage.roaming = true;
+      const pace = 16 * ((bundle.pet && bundle.pet.pace && bundle.pet.pace.walk) || 1), ring = stage.ring, has = function (n) { return !!anims[n]; };
+      let angle = -Math.PI / 2, yaw = 0, rest = 0, act = null, began = 0, span = 0, from = 0, to = 0, last = performance.now(), partying = stage.party;
+      const play = function (name, ms) {
+        act = name;
+        began = performance.now();
+        span = ms;
+        stage.only = has(name) ? name : null;
+        stage.since = began;
+      };
+      const next = function () {
+        const roll = Math.random();
+        if (stage.party && has('dance')) {
+          if (act !== 'dance') return play('dance', 4000);
+          began = performance.now();
+          return;
+        }
+        if (act !== 'idle') return play('idle', 1800 + Math.random() * 2200);
+        if (roll < 0.4 && has('walk')) {
+          from = angle;
+          to = angle + (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 1.4);
+          return play('walk', Math.abs(to - from) * ring / pace * 1000);
+        }
+        if (roll < 0.65 && has('sit')) return play('sit', 4000 + Math.random() * 3000);
+        if (roll < 0.88 && has('happy')) return play('happy', (anims.happy.once ? anims.happy.length : 2.5) * 1000);
+        play('idle', 1500 + Math.random() * 2000);
+      };
+      const tick = function (now) {
+        if (!stage.roaming) return;
+        const dt = Math.min(0.1, (now - last) / 1000), k = span ? Math.min(1, (now - began) / span) : 1;
+        last = now;
+        let want = rest;
+        if (act === 'walk') {
+          const dir = to > from ? 1 : -1;
+          angle = from + (to - from) * k;
+          want = Math.atan2(Math.cos(angle) * dir, -Math.sin(angle) * dir);
+          rest = Math.atan2(Math.sin(angle), Math.cos(angle)) + (Math.random() - 0.5) * 1.2;
+        }
+        let turn = want - yaw;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        yaw += turn * Math.min(1, dt * 6);
+        const cos = Math.cos(yaw), sin = Math.sin(yaw), mx = (calm[0][0] + calm[0][1]) / 2, mz = (calm[2][0] + calm[2][1]) / 2;
+        meshes.forEach(function (m) {
+          m.position.set(ring * Math.sin(angle) - (mx * cos + mz * sin), 0, ring * Math.cos(angle) - (-mx * sin + mz * cos));
+          m.rotation.y = yaw;
+        });
+        stage.act = act;
+        if (k >= 1 || stage.party !== partying && act !== 'walk') {
+          partying = stage.party;
+          next();
+        }
+        requestAnimationFrame(tick);
+      };
+      yaw = rest = -Math.PI / 2;
+      next();
+      requestAnimationFrame(tick);
+    };
+    stage.party = false;
+    stage.dance = function (on) {
+      stage.party = !!on && !!anims.dance;
+    };
+    stage.free = function () {
+      stage.roaming = false;
+    };
     stage.show = function (name) {
       stage.only = name && anims[name] ? name : null;
       stage.since = performance.now();
@@ -281,7 +350,7 @@
     if (!own.length) return null;
     const anims = own[0].piece.anims, names = ['dance', 'walk', 'start', 'end'].filter(function (n) { return anims[n]; }), skin = viewer.playerObject.skin, box = bounds(own, names.slice(0, anims.walk ? 2 : 1), 24);
     const reach = Math.hypot(Math.max(-box[0][0], box[0][1]), Math.max(-box[2][0], box[2][1])), high = Math.max(16, box[1][1]), low = Math.min(-16, box[1][0]);
-    const stage = { only: null, since: performance.now(), names: names, zoom: Math.min(0.72, 27 / Math.max(20, reach * 2), 23 / (high - low)) };
+    const stage = { only: null, since: performance.now(), names: names, body: null, zoom: Math.min(0.72, 27 / Math.max(20, reach * 2), 23 / (high - low)) };
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return skin[n]; });
     layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = false; });
     viewer.playerObject.position.y = -(high + low) / 2;
@@ -382,6 +451,7 @@
           const material = new Material(Object.assign({ side: 2, transparent: true, alphaTest: 0.1, map: map }, light ? { color: 0, emissive: 0xffffff, emissiveMap: map } : {}));
           const mesh = new Mesh(geometry, material);
           mesh.frustumCulled = false;
+          mesh.userData.slot = bundle.slot;
           parts.push({ piece: piece, data: data, offset: part[1] });
           if (piece.anims || piece.flip) mesh.onBeforeRender = function () {
             const only = stage && stage.only, seconds = (performance.now() - (only ? stage.since : start)) / 1000;
@@ -408,6 +478,18 @@
         });
       });
       stage = emoteStage(viewer, parts) || petStage(viewer, bundle, parts, meshes);
+      if (stage && stage.body === null) {
+        const rig = parts.find(function (p) { return p.piece.part === 'emote' && p.piece.bones; }), skinned = parts.find(function (p) { return p.piece.part === 'emote' && p.piece.skin; }) || rig;
+        if (rig && bundle.body) {
+          const sp = skinned.piece, k = 0.5 * (sp.s || 1);
+          stage.body = bundle.body;
+          stage.space = [k, sp.xo + sp.cx * k, skinned.offset - sp.yo, -sp.zo + 8 * k];
+          stage.bones = function () {
+            const only = stage.only;
+            return pose(rig.piece, (performance.now() - (only ? stage.since : start)) / 1000, only);
+          };
+        }
+      }
       const undo = ['right_arm', 'left_arm', 'right_leg', 'left_leg'].map(function (part) {
         const end = cover(bundle.pieces, part);
         return end === Infinity ? null : tuck(viewer.playerObject.skin[PARTS[part][0]], end);
@@ -422,8 +504,52 @@
     });
   }
 
+  const CARRY = { head: 'head', body: 'chest', rightArm: 'right_forearm', leftArm: 'left_forearm', rightLeg: 'right_foreleg', leftLeg: 'left_foreleg' };
+
+  function carry(viewer, stage) {
+    if (!stage || !stage.bones) return null;
+    const player = viewer.playerObject, skin = player.skin, Matrix = player.matrix.constructor, held = [];
+    player.updateMatrixWorld(true);
+    const away = new Matrix().copy(player.matrixWorld).invert();
+    const hold = function (mesh, from, bone) {
+      if (bone == null) return;
+      const rest = new Matrix().multiplyMatrices(away, from.matrixWorld);
+      held.push({ mesh: mesh, bone: bone, rest: rest, back: rest.clone().invert(), local: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate });
+      mesh.matrixAutoUpdate = false;
+    };
+    Object.keys(CARRY).forEach(function (n) {
+      const part = skin[n];
+      part.children.slice().forEach(function (m) {
+        if (m.userData.slot && m.userData.slot !== 'pet' && m.userData.slot !== 'emote') hold(m, part, stage.body[CARRY[n]]);
+      });
+    });
+    ['cape', 'elytra'].forEach(function (n) { if (player[n]) hold(player[n], player, stage.body.chest); });
+    const k = stage.space[0], shift = new Matrix().set(-k, 0, 0, stage.space[1], 0, k, 0, stage.space[2], 0, 0, -k, stage.space[3], 0, 0, 0, 1), unshift = shift.clone().invert(), bone = new Matrix(), move = new Matrix();
+    return {
+      update: function () {
+        const bones = stage.bones();
+        held.forEach(function (h) {
+          const b = bones[h.bone];
+          if (!b) return;
+          bone.set(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], 0, 0, 0, 1);
+          move.multiplyMatrices(shift, bone).multiply(unshift);
+          h.mesh.matrix.copy(h.back).multiply(move).multiply(h.rest).multiply(h.local);
+          h.mesh.matrixWorldNeedsUpdate = true;
+        });
+      },
+      release: function () {
+        held.forEach(function (h) {
+          h.mesh.matrix.copy(h.local);
+          h.mesh.matrixAutoUpdate = h.auto;
+          h.mesh.matrixWorldNeedsUpdate = true;
+        });
+      }
+    };
+  }
+
   window.Cosmetic3D = {
     attach: attach,
+    carry: carry,
     link: link,
     collect: collect,
     place: place,

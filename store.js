@@ -1376,7 +1376,7 @@
       const price = Math.round((leftSum - Math.round(leftSum * rate * 100) / 100) * 100) / 100;
       meta.textContent = 'You own ' + ownedPaid + ' of ' + paid.length + ' · complete for €' + price.toFixed(2);
     } else {
-      meta.textContent = countLabel(capes) + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
+      meta.textContent = countLabel(capes) + (capes.some(comingSoon) ? ' · Coming soon' : '') + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
     }
     text.appendChild(meta);
     body.appendChild(text);

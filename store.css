@@ -3000,6 +3000,9 @@ footer {
 .bundle-cta {
   width: 100%;
 }
+.bundle-cta--soon, .bundle-cta--soon:hover {
+  background: rgba(255,255,255,0.06); color: var(--muted); box-shadow: none; border: 1px solid var(--border);
+}
 .bundle-hint {
   font-size: 12.5px; line-height: 1.5; color: var(--muted-dim); margin: 14px 0 0;
 }

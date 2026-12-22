@@ -77,6 +77,51 @@
     }
   }
 
+  function renderSoonBox(soon) {
+    const priced = capes.map(function (c) { return Store.isCartable(c) ? Number(c.store.price) : Store.plannedPrice(c); }).filter(function (p) { return p > 0; });
+    const fullSum = Math.round(priced.reduce(function (s, p) { return s + p; }, 0) * 100) / 100;
+    const rate = priced.length >= 2 ? Store.bundleRate(col, fullSum) : 0;
+    const total = Math.round((fullSum - Math.round(fullSum * rate * 100) / 100) * 100) / 100;
+    const title = document.createElement('div');
+    title.className = 'bundle-title';
+    title.textContent = 'Coming soon';
+    box.appendChild(title);
+    if (fullSum > 0) {
+      const priceRow = document.createElement('div');
+      priceRow.className = 'bundle-price';
+      const now = document.createElement('span');
+      now.className = 'bundle-price-now';
+      now.textContent = money(total);
+      priceRow.appendChild(now);
+      if (total < fullSum) {
+        const was = document.createElement('s');
+        was.className = 'bundle-price-was';
+        was.textContent = money(fullSum);
+        priceRow.appendChild(was);
+        const badge = document.createElement('span');
+        badge.className = 'bundle-badge';
+        badge.textContent = '−' + Math.round(rate * 100) + '%';
+        priceRow.appendChild(badge);
+      }
+      box.appendChild(priceRow);
+    }
+    const sub = document.createElement('p');
+    sub.className = 'bundle-note';
+    sub.textContent = Store.countLabel(capes) + (total < fullSum ? ' · you will save ' + money(fullSum - total) : '');
+    box.appendChild(sub);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'detail-cta bundle-cta bundle-cta--soon';
+    btn.disabled = true;
+    btn.textContent = 'Coming soon';
+    box.appendChild(btn);
+    const note = document.createElement('p');
+    note.className = 'bundle-hint';
+    const cloaks = capes.filter(function (c) { return !c.slot && Store.isCartable(c); });
+    note.textContent = (soon.some(function (c) { return c.slot; }) ? 'The cosmetics in this collection unlock with the next game update, the bundle opens then.' : 'The bundle opens once every cloak is on sale.') + (cloaks.length ? ' ' + (cloaks.length === 1 ? (cloaks[0].name || cloaks[0].id) + ' is' : Store.countLabel(cloaks) + ' are') + ' already on sale on ' + (cloaks.length === 1 ? 'its' : 'their') + ' own.' : '');
+    box.appendChild(note);
+  }
+
   function renderBox(profile) {
     const paid = capes.filter(Store.isCartable);
     const fullSum = paid.reduce(function (s, c) { return s + Number(c.store.price); }, 0);
@@ -96,6 +141,8 @@
       badgeHost().appendChild(badge);
       return;
     }
+    const soon = capes.filter(Store.comingSoon);
+    if (soon.length) return renderSoonBox(soon);
     const title = document.createElement('div');
     title.className = 'bundle-title';
     title.textContent = 'Get the collection';
@@ -194,7 +241,7 @@
     const catalog = Array.isArray(res[1]) ? res[1] : [];
     col = res[0].find(function (c) { return c.id === id; });
     if (!col || !Store.collectionActive(col)) return showNotFound();
-    capes = col.capes.map(function (cid) { return catalog.find(function (c) { return c.id === cid && c.store; }); }).filter(Boolean);
+    capes = col.capes.map(function (cid) { return catalog.find(function (c) { return c.id === cid && (c.store || Store.comingSoon(c)); }); }).filter(Boolean);
     if (!capes.length) return showNotFound();
     document.title = (col.name || col.id) + ' | Frost Store';
     page.removeAttribute('aria-busy');

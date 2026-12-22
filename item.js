@@ -8,6 +8,8 @@
   const BOT_BASE = 'https://api.frostclient.eu';
   const SKIN_KEY = 'frostStoreSkin';
   let viewer = null;
+  let emoteStage = null, emoteZoom = 0, emoteCarrier = null, wornTurn = 0;
+  let wornHandles = [];
   let mySkinInfo = null;
   let mySkinCheckedFor = null;
   let limitedClaiming = false;
@@ -36,6 +38,7 @@
       else localStorage.removeItem(SKIN_KEY);
     } catch (e) {}
     updateSkinMenuState();
+    if (emoteStage) dressEmote(skin);
   }
   function loadDefaultSkin(v) {
     return fetchObjectUrl('skin.png').then(function (url) {
@@ -1021,6 +1024,53 @@
     previewPanel.appendChild(bar);
   }
 
+  function undressEmote() {
+    if (emoteCarrier) emoteCarrier.release();
+    emoteCarrier = null;
+    wornHandles.forEach(function (h) {
+      if (h.stage && h.stage.free) h.stage.free();
+      h.dispose();
+    });
+    wornHandles = [];
+    if (viewer && viewer.resetCape) viewer.resetCape();
+    if (viewer) viewer.zoom = emoteZoom;
+  }
+
+  function dressEmote(skin) {
+    if (!viewer || !emoteStage) return;
+    const turn = ++wornTurn, v = viewer;
+    undressEmote();
+    const name = skin && skin.name;
+    if (!name || !/^[A-Za-z0-9_]{1,16}$/.test(name)) return;
+    fetch(BOT_BASE + '/players/profile?nick=' + encodeURIComponent(name), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (turn !== wornTurn || viewer !== v || !data || !data.ok || data.private) return;
+        const jobs = (data.worn || []).filter(function (item) { return item.slot !== 'emote'; }).map(function (item) {
+          return window.Cosmetic3D.load(v, Store.capeFileUrl({ rev: item.rev }, 'cosmetics/' + item.id + '.json')).then(function (handle) {
+            if (turn !== wornTurn) return handle.dispose();
+            wornHandles.push(handle);
+            return handle;
+          }).catch(function () {});
+        });
+        if (data.cape && data.cape.file && !data.cape.mature) jobs.push(Promise.resolve(v.loadCape(Store.capeFileUrl(null, data.cape.file))).catch(function () {}));
+        return Promise.all(jobs).then(function () {
+          if (turn !== wornTurn || viewer !== v) return;
+          let zoom = emoteZoom;
+          wornHandles.forEach(function (h) {
+            const stage = h.stage;
+            if (!stage || !stage.roam) return;
+            stage.roam();
+            stage.dance(true);
+            zoom = Math.min(zoom, 0.54, 0.54 * 26 / (stage.ring + stage.half * 0.8));
+          });
+          v.zoom = zoom;
+          emoteCarrier = window.Cosmetic3D.carry ? window.Cosmetic3D.carry(v, emoteStage) : null;
+        });
+      })
+      .catch(function () {});
+  }
+
   function startCapeAnimation(viewer) {
     if (!cape.animated || cape.slot) return;
     decodeGifFrames(Store.capeFileUrl(cape, cape.animated)).then(function (frames) {
@@ -1072,6 +1122,7 @@
     viewer.controls.addEventListener('start', function () {
         viewer.autoRotate = false;
     });
+    if (cape.slot === 'emote') viewer.animation = { update: function () { if (emoteCarrier) emoteCarrier.update(); } };
     Promise.all([
       loadInitialSkin(viewer),
       cape.slot ? window.Cosmetic3D.load(viewer, Store.capeFileUrl(cape, 'cosmetics/' + cape.id + '.json')) : fetchObjectUrl(Store.capeFileUrl(cape)).then(function (url) {
@@ -1095,6 +1146,11 @@
         buildEmoteMoves(loaded[1].stage);
       }
       if (cape.slot === 'effect') buildEffectMoves(viewer, loaded[1].stage);
+      if (cape.slot === 'emote' && loaded[1].stage) {
+        emoteStage = loaded[1].stage;
+        emoteZoom = viewer.zoom;
+        dressEmote(loadSavedSkin());
+      }
       startCapeAnimation(viewer);
     }).catch(function () {
       viewerStarted = false;
@@ -1111,6 +1167,8 @@
   }
 
   window.addEventListener('frost:leave', function () {
+    wornTurn++;
+    wornHandles.forEach(function (h) { if (h.stage && h.stage.free) h.stage.free(); });
     if (viewer && viewer.dispose) viewer.dispose();
     viewer = null;
   }, { once: true });
