@@ -8,10 +8,10 @@
   const BOT_BASE = 'https://api.frostclient.eu';
   const SKIN_KEY = 'frostStoreSkin';
   let viewer = null;
-  let emoteStage = null, emoteZoom = 0, emoteCarrier = null, wornTurn = 0;
-  let wornHandles = [];
   let mySkinInfo = null;
   let mySkinCheckedFor = null;
+  let mySkinReady = Promise.resolve();
+  let shownSkin = loadSavedSkin();
   let limitedClaiming = false;
   let limitedClaimError = '';
   let limitedClaimedFlash = false;
@@ -37,8 +37,8 @@
       if (skin) localStorage.setItem(SKIN_KEY, JSON.stringify(skin));
       else localStorage.removeItem(SKIN_KEY);
     } catch (e) {}
+    shownSkin = skin;
     updateSkinMenuState();
-    if (emoteStage) dressEmote(skin);
   }
   function loadDefaultSkin(v) {
     return fetchObjectUrl('skin.png').then(function (url) {
@@ -50,8 +50,37 @@
     const result = v.loadSkin(skin.skinUrl, { model: skin.model === 'slim' ? 'slim' : (skin.model === 'default' ? 'default' : 'auto-detect') });
     return Promise.resolve(result);
   }
-  function loadInitialSkin(v) {
+  function mySkin() {
+    return { source: 'mine', name: mySkinInfo.username || '', skinUrl: mySkinInfo.skinUrl, model: mySkinInfo.model || 'auto-detect' };
+  }
+  function wantsMySkin() {
     const saved = loadSavedSkin();
+    return !!(cape && cape.slot === 'emote' && Store.loadToken() && (!saved || saved.source === 'mine'));
+  }
+  function wearMySkin(v) {
+    if (!v || !mySkinInfo || !wantsMySkin()) return Promise.resolve(false);
+    const skin = mySkin();
+    if (shownSkin && shownSkin.worn && shownSkin.skinUrl === skin.skinUrl) return Promise.resolve(true);
+    return applySkin(v, skin).then(function () {
+      shownSkin = Object.assign({ worn: true }, skin);
+      updateSkinMenuState();
+      return true;
+    }).catch(function () { return false; });
+  }
+  function loadInitialSkin(v) {
+    if (wantsMySkin()) {
+      refreshMySkinItem();
+      const late = new Promise(function (resolve) { setTimeout(resolve, 2500); });
+      return Promise.race([mySkinReady, late]).then(function () { return wearMySkin(v); }).then(function (worn) { return worn || loadChosenSkin(v); });
+    }
+    return loadChosenSkin(v);
+  }
+  function loadChosenSkin(v) {
+    const saved = loadSavedSkin();
+    if (saved && saved.source === 'mine' && cape.slot === 'emote' && !Store.loadToken()) {
+      shownSkin = null;
+      return loadDefaultSkin(v);
+    }
     if (!saved || !saved.skinUrl) return loadDefaultSkin(v);
     return applySkin(v, saved).catch(function () {
       saveSkin(null);
@@ -72,10 +101,9 @@
   const skinModalError = document.getElementById('skinModalError');
 
   function updateSkinMenuState() {
-    const saved = loadSavedSkin();
-    skinMenuDefault.hidden = !saved;
-    skinMenuMine.classList.toggle('is-active', !!(saved && saved.source === 'mine'));
-    skinMenuByName.classList.toggle('is-active', !!(saved && saved.source === 'name'));
+    skinMenuDefault.hidden = !(shownSkin && shownSkin.skinUrl);
+    skinMenuMine.classList.toggle('is-active', !!(shownSkin && shownSkin.source === 'mine'));
+    skinMenuByName.classList.toggle('is-active', !!(shownSkin && shownSkin.source === 'name'));
   }
   function setSkinMenuOpen(open) {
     skinMenu.classList.toggle('open', open);
@@ -92,7 +120,7 @@
     }
     if (mySkinCheckedFor === token) return;
     mySkinCheckedFor = token;
-    fetch(BOT_BASE + '/launcher/my-skin?token=' + encodeURIComponent(token), { cache: 'no-store' })
+    mySkinReady = fetch(BOT_BASE + '/launcher/my-skin?token=' + encodeURIComponent(token), { cache: 'no-store' })
       .then(function (r) {
           return r.json();
       })
@@ -100,6 +128,7 @@
         if (mySkinCheckedFor !== token) return;
         mySkinInfo = data && data.ok && data.linked && data.skinUrl ? data : null;
         skinMenuMine.hidden = !mySkinInfo;
+        if (viewerReady) return wearMySkin(viewer);
       })
       .catch(function () {
         if (mySkinCheckedFor === token) mySkinCheckedFor = null;
@@ -142,7 +171,7 @@
   skinMenuMine.addEventListener('click', function () {
     setSkinMenuOpen(false);
     if (!viewer || !mySkinInfo) return;
-    const skin = { source: 'mine', name: mySkinInfo.username || '', skinUrl: mySkinInfo.skinUrl, model: mySkinInfo.model || 'auto-detect' };
+    const skin = mySkin();
     applySkin(viewer, skin).then(function () {
         saveSkin(skin);
     }).catch(function () {});
@@ -151,7 +180,7 @@
     setSkinMenuOpen(false);
     if (!viewer) return;
     loadDefaultSkin(viewer).then(function () {
-        saveSkin(null);
+        saveSkin(cape.slot === 'emote' && Store.loadToken() ? { source: 'default' } : null);
     }).catch(function () {});
   });
   document.getElementById('skinModalClose').addEventListener('click', closeSkinModal);
@@ -199,6 +228,7 @@
   updateSkinMenuState();
   let cape = null;
   let viewerStarted = false;
+  let viewerReady = false;
 
   function showNotFound() {
     layout.hidden = true;
@@ -1024,53 +1054,6 @@
     previewPanel.appendChild(bar);
   }
 
-  function undressEmote() {
-    if (emoteCarrier) emoteCarrier.release();
-    emoteCarrier = null;
-    wornHandles.forEach(function (h) {
-      if (h.stage && h.stage.free) h.stage.free();
-      h.dispose();
-    });
-    wornHandles = [];
-    if (viewer && viewer.resetCape) viewer.resetCape();
-    if (viewer) viewer.zoom = emoteZoom;
-  }
-
-  function dressEmote(skin) {
-    if (!viewer || !emoteStage) return;
-    const turn = ++wornTurn, v = viewer;
-    undressEmote();
-    const name = skin && skin.name;
-    if (!name || !/^[A-Za-z0-9_]{1,16}$/.test(name)) return;
-    fetch(BOT_BASE + '/players/profile?nick=' + encodeURIComponent(name), { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (turn !== wornTurn || viewer !== v || !data || !data.ok || data.private) return;
-        const jobs = (data.worn || []).filter(function (item) { return item.slot !== 'emote'; }).map(function (item) {
-          return window.Cosmetic3D.load(v, Store.capeFileUrl({ rev: item.rev }, 'cosmetics/' + item.id + '.json')).then(function (handle) {
-            if (turn !== wornTurn) return handle.dispose();
-            wornHandles.push(handle);
-            return handle;
-          }).catch(function () {});
-        });
-        if (data.cape && data.cape.file && !data.cape.mature) jobs.push(Promise.resolve(v.loadCape(Store.capeFileUrl(null, data.cape.file))).catch(function () {}));
-        return Promise.all(jobs).then(function () {
-          if (turn !== wornTurn || viewer !== v) return;
-          let zoom = emoteZoom;
-          wornHandles.forEach(function (h) {
-            const stage = h.stage;
-            if (!stage || !stage.roam) return;
-            stage.roam();
-            stage.dance(true);
-            zoom = Math.min(zoom, 0.54, 0.54 * 26 / (stage.ring + stage.half * 0.8));
-          });
-          v.zoom = zoom;
-          emoteCarrier = window.Cosmetic3D.carry ? window.Cosmetic3D.carry(v, emoteStage) : null;
-        });
-      })
-      .catch(function () {});
-  }
-
   function startCapeAnimation(viewer) {
     if (!cape.animated || cape.slot) return;
     decodeGifFrames(Store.capeFileUrl(cape, cape.animated)).then(function (frames) {
@@ -1122,7 +1105,6 @@
     viewer.controls.addEventListener('start', function () {
         viewer.autoRotate = false;
     });
-    if (cape.slot === 'emote') viewer.animation = { update: function () { if (emoteCarrier) emoteCarrier.update(); } };
     Promise.all([
       loadInitialSkin(viewer),
       cape.slot ? window.Cosmetic3D.load(viewer, Store.capeFileUrl(cape, 'cosmetics/' + cape.id + '.json')) : fetchObjectUrl(Store.capeFileUrl(cape)).then(function (url) {
@@ -1146,11 +1128,8 @@
         buildEmoteMoves(loaded[1].stage);
       }
       if (cape.slot === 'effect') buildEffectMoves(viewer, loaded[1].stage);
-      if (cape.slot === 'emote' && loaded[1].stage) {
-        emoteStage = loaded[1].stage;
-        emoteZoom = viewer.zoom;
-        dressEmote(loadSavedSkin());
-      }
+      viewerReady = true;
+      wearMySkin(viewer);
       startCapeAnimation(viewer);
     }).catch(function () {
       viewerStarted = false;
@@ -1167,8 +1146,6 @@
   }
 
   window.addEventListener('frost:leave', function () {
-    wornTurn++;
-    wornHandles.forEach(function (h) { if (h.stage && h.stage.free) h.stage.free(); });
     if (viewer && viewer.dispose) viewer.dispose();
     viewer = null;
   }, { once: true });

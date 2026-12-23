@@ -214,9 +214,11 @@
     const size = box ? Math.max(box[1][1] - box[1][0], box[0][1] - box[0][0], box[2][1] - box[2][0]) : 1;
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return viewer.playerObject.skin[n]; });
     const stage = { only: null, since: performance.now(), names: names, fly: !!(bundle.pet && bundle.pet.fly) };
+    let hidden = false;
     const settle = function () {
       const alone = stage.only !== null && !stage.roaming;
-      layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = !alone; });
+      if (alone !== hidden) layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = !alone; });
+      hidden = alone;
       if (stage.roaming) return;
       meshes.forEach(function (m) {
         if (!alone) m.position.set(beside, 0, 0);
