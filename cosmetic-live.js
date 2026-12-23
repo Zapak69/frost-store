@@ -6,7 +6,7 @@
   const PIVOT = { pet: [0, 0, 0], effect: [0, 0, 0], emote: [0, 0, 0], head: [0, 0, 0], body: [0, 0, 0], right_arm: [-5, 2, 0], left_arm: [5, 2, 0], right_leg: [-1.9, 12, 0], left_leg: [1.9, 12, 0] };
   const VERTEX = '#version 300 es\nin vec3 pos;in vec2 uv;uniform mat3 view;uniform vec3 fit;out vec3 at;out vec2 tex;void main(){at=view*pos;tex=uv;gl_Position=vec4((at.x-fit.x)*fit.z,(at.y-fit.y)*fit.z,-at.z*0.01,1.0);}';
   const FRAGMENT = '#version 300 es\nprecision highp float;in vec3 at;in vec2 tex;uniform sampler2D map;uniform vec2 roll;uniform float lit;out vec4 color;void main(){vec4 c=texture(map,vec2(tex.x,(roll.x+clamp(tex.y,0.001,0.999))/roll.y));if(c.a<0.1)discard;vec3 n=normalize(cross(dFdx(at),dFdy(at)));color=vec4(c.rgb*(lit>0.5?1.0:0.62+0.38*abs(dot(n,vec3(-0.3479,0.7952,0.497)))),1.0);}';
-  const items = new Map();
+  const items = new Map(), SKIN = new URL('skin.png', document.currentScript ? document.currentScript.src : location.href).href;
   let stage = null;
   let running = false;
   let last = 0;
@@ -58,12 +58,45 @@
     return [order ? order[step] : step, flip.n];
   }
 
+  let mannequin = null;
+  function defaultSkin() {
+    return mannequin = mannequin || new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = reject;
+      img.src = SKIN;
+    });
+  }
+
+  function props(parts, length) {
+    const steps = 48, seen = [];
+    for (let i = 0; i < steps; i++) {
+      let size = 0;
+      parts.forEach(function (part) {
+        if (part.piece.skin) return;
+        place(part, length * i / steps, null);
+        const p = part.positions;
+        for (let k = 0; k < p.length; k += 12) size += Math.hypot(p[k] - p[k + 3], p[k + 1] - p[k + 4], p[k + 2] - p[k + 5]) * Math.hypot(p[k + 3] - p[k + 6], p[k + 4] - p[k + 7], p[k + 5] - p[k + 8]);
+      });
+      seen.push(size);
+    }
+    const most = Math.max.apply(null, seen);
+    if (most < 1) return null;
+    const shown = seen.map(function (s) { return s > most * 0.12; }), first = shown.indexOf(true), final = shown.lastIndexOf(true), full = seen.findIndex(function (s) { return s > most * 0.6; }), cut = (final - first + 1) / steps < 0.6;
+    const from = cut ? Math.max(0, length * first / steps - 0.7) : 0, to = cut ? Math.min(length, length * (final + 1) / steps + 0.5) : length;
+    return { from: from, time: to - from, lead: length * full / steps - from, cut: cut };
+  }
+
   function build(slot, bundle) {
     const s = getStage();
     if (!s) return Promise.reject(new Error('no_webgl'));
     window.Cosmetic3D.link(bundle);
     const gl = s.gl, names = Object.keys(bundle.textures), spread = (LOOK[slot] || LOOK.hat)[2];
-    return Promise.all(names.map(function (n) { return window.Cosmetic3D.image(bundle.textures[n]); })).then(function (canvases) {
+    const worn = slot === 'emote' ? bundle.pieces.filter(function (p) { return p.skin; }).map(function (p) { return p.tex; }) : [];
+    return Promise.all(names.map(function (n) {
+      const own = function () { return window.Cosmetic3D.image(bundle.textures[n]); };
+      return worn.indexOf(n) === -1 ? own() : defaultSkin().catch(own);
+    })).then(function (canvases) {
       const textures = {};
       names.forEach(function (n, i) {
         const t = textures[n] = gl.createTexture();
@@ -75,7 +108,8 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       });
       const parts = [];
-      bundle.pieces.forEach(function (piece) {
+      bundle.pieces.forEach(function (source) {
+        const piece = source.skin && bundle.body ? window.Cosmetic3D.dressed(source, bundle.body, false) : source;
         [false, true].forEach(function (light) {
           const data = window.Cosmetic3D.collect(piece, light);
           if (!data.index.length) return;
@@ -105,7 +139,9 @@
         box.forEach(function (n, k) { edges[k].push(n); });
       }
       const mid = edges.map(function (list, k) { return list.sort(function (a, b) { return a - b; })[slot !== 'effect' && slot !== 'emote' ? 12 : k < 2 ? 0 : list.length - 1]; });
+      if (slot === 'emote') [0, 2].forEach(function (k) { mid[k] = Math.max(-24, Math.min(24, mid[k])); });
       model.fit = [(mid[0] + mid[2]) / 2, (mid[1] + mid[3]) / 2, 1.72 / Math.max(mid[2] - mid[0], mid[3] - mid[1], 0.001)];
+      model.show = slot === 'emote' ? props(parts, span) : null;
       return model;
     });
   }
@@ -118,7 +154,13 @@
   function draw(canvas, item, seconds) {
     const s = getStage();
     if (!s) return;
-    const gl = s.gl, v = item.model.view;
+    const gl = s.gl, v = item.model.view, show = item.only ? null : item.model.show;
+    let fade = 1;
+    if (show) {
+      const t = (seconds + show.lead) % show.time;
+      if (show.cut) fade = Math.min(1, t / 0.18, (show.time - t) / 0.18);
+      seconds = show.from + t;
+    }
     gl.viewport(0, 0, DRAWN, DRAWN);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -141,6 +183,7 @@
       gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, 0);
     });
     item.ctx.clearRect(0, 0, SIZE, SIZE);
+    item.ctx.globalAlpha = Math.max(0, fade);
     item.ctx.drawImage(s.canvas, 0, 0, SIZE, SIZE);
   }
 

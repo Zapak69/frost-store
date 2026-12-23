@@ -349,7 +349,7 @@
     const own = parts.filter(function (p) { return p.piece.part === 'emote'; });
     if (!own.length) return null;
     const anims = own[0].piece.anims, names = ['dance', 'walk', 'start', 'end'].filter(function (n) { return anims[n]; }), skin = viewer.playerObject.skin, box = bounds(own, names.slice(0, anims.walk ? 2 : 1), 24);
-    const reach = Math.hypot(Math.max(-box[0][0], box[0][1]), Math.max(-box[2][0], box[2][1])), high = Math.max(16, box[1][1]), low = Math.min(-16, box[1][0]);
+    const reach = Math.min(24, Math.hypot(Math.max(-box[0][0], box[0][1]), Math.max(-box[2][0], box[2][1]))), high = Math.max(16, box[1][1]), low = Math.min(-16, box[1][0]);
     const stage = { only: null, since: performance.now(), names: names, body: null, zoom: Math.min(0.72, 27 / Math.max(20, reach * 2), 23 / (high - low)) };
     const layers = ['head', 'body', 'rightArm', 'leftArm', 'rightLeg', 'leftLeg'].map(function (n) { return skin[n]; });
     layers.forEach(function (l) { l.innerLayer.visible = l.outerLayer.visible = false; });
@@ -552,6 +552,7 @@
     carry: carry,
     link: link,
     collect: collect,
+    dressed: dressed,
     place: place,
     image: image,
     span: span,
