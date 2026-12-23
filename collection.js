@@ -202,6 +202,12 @@
         });
       }
       box.appendChild(btn);
+      if (missing.some(Store.notWearableYet)) {
+        const wait = document.createElement('p');
+        wait.className = 'bundle-hint';
+        wait.textContent = (missing.every(Store.notWearableYet) ? "You can't equip these items yet." : "The cloaks work right away. You can't equip the other items yet.") + ' That comes with the next FrostClient update.';
+        box.appendChild(wait);
+      }
       const codeNote = document.createElement('p');
       codeNote.className = 'bundle-hint';
       codeNote.textContent = 'Discount codes don\u2019t apply to collections.';

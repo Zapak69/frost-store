@@ -7,6 +7,7 @@
   const promoMsg = document.getElementById('cartPromoMsg');
   const checkoutBtn = document.getElementById('cartCheckoutBtn');
   const checkoutNote = document.getElementById('cartCheckoutNote');
+  const notYet = document.getElementById('cartNotYet');
   const termsWrap = document.getElementById('cartTerms');
   const termsCheck = document.getElementById('cartTermsCheck');
   const termsError = document.getElementById('cartTermsError');
@@ -314,9 +315,17 @@
     renderCapeList(itemsEl, capes, false);
     summaryEl.hidden = false;
     renderTotals(capes, lite);
+    paintNotYet(capes);
+  }
+
+  function paintNotYet(capes) {
+    const waiting = capes.filter(Store.notWearableYet);
+    notYet.hidden = !waiting.length;
+    notYet.textContent = !waiting.length ? '' : (waiting.length === capes.length ? "You can't equip " + (capes.length === 1 ? 'this item' : 'these items') : "You can equip the cloaks right away, but you can't equip the other " + (waiting.length === 1 ? 'item' : 'items')) + ' yet. That comes with the next FrostClient update.';
   }
 
   function renderTotals(capes, lite) {
+    if (!capes.length) notYet.hidden = true;
     const local = capes.reduce(function (sum, c) { return sum + Number(c.store.price); }, 0);
     const subtotal = capes.length ? (quote ? quote.subtotal : local) : 0;
     const codePromo = lite && quote && quote.discountPercent ? quote.discountPercent : 0;

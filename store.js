@@ -47,6 +47,7 @@
     return CAPES_BASE + String(f).split('/').map(encodeURIComponent).join('/') + (cape && cape.rev ? '?v=' + encodeURIComponent(cape.rev) : '');
   }
   const WARDROBE_IN_ALL_VERSIONS = false;
+  const WARDROBE_LIVE = false;
   const CATEGORIES = [
     { slot: 'cloak', title: 'Cloaks', one: 'cloak', many: 'cloaks', href: '/cloaks' },
     { slot: 'hat', title: 'Hats', one: 'hat', many: 'hats', href: '/hats' },
@@ -63,7 +64,26 @@
   function comingSoon(cape) {
       return !!cape && !cape.store && cape.hidden !== true && cape.tag === 'locked' && /^coming soon$/i.test(String(cape.lockText || '').trim());
   }
+  function notWearableYet(cape) {
+      return !!(cape && cape.slot) && !WARDROBE_LIVE;
+  }
+  function buildNotYet(cape) {
+    const box = document.createElement('div');
+    box.className = 'not-yet';
+    box.setAttribute('role', 'note');
+    box.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+    const text = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = "You can't equip this yet";
+    const line = document.createElement('span');
+    line.textContent = 'Buy it now and it stays in your account. ' + (cape.slot === 'emote' ? 'Emotes work' : 'You can wear it') + ' in the game after the next FrostClient update.';
+    text.appendChild(title);
+    text.appendChild(line);
+    box.appendChild(text);
+    return box;
+  }
   function wearNote(cape) {
+    if (notWearableYet(cape)) return "You can't equip it yet. That comes with the next FrostClient update.";
     if (cape && cape.slot === 'emote') return (cape.walk ? 'You can walk around while you dance. ' : '') + 'Put it in your emote wheel and dance in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
     if (cape && cape.slot) return 'Wear it in the Wardrobe in ' + (WARDROBE_IN_ALL_VERSIONS ? 'FrostClient' : 'FrostClient Lite') + ' for Minecraft 1.21.11.';
     return WARDROBE_IN_ALL_VERSIONS ? 'Put it on in the Wardrobe in the game.' : 'Equip it in the Frost Launcher.';
@@ -86,7 +106,7 @@
   ];
   function dancesOf(cape) {
       if (!cape || cape.slot !== 'emote') return [];
-      const keys = [cape.music && 'music', cape.walk && 'walkable', cape.toxic && 'toxic'].filter(Boolean);
+      const keys = [cape.music && !cape.sfx && 'music', cape.walk && 'walkable', cape.toxic && 'toxic'].filter(Boolean);
       return keys.length ? keys : ['classic'];
   }
   function kindLabel(cape) {
@@ -1146,6 +1166,8 @@
     category: category,
     comingSoon: comingSoon,
     wearNote: wearNote,
+    notWearableYet: notWearableYet,
+    buildNotYet: buildNotYet,
     equipInLauncher: !WARDROBE_IN_ALL_VERSIONS,
     previewImage: renderCapePreview,
     cosmeticImage: cosmeticImage,
@@ -1638,31 +1660,51 @@
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!cape.music || !Context) return null;
     musicIds.add(cape.id);
-    let track = null, source = null;
+    const hashes = Object.assign({ dance: cape.music }, cape.sounds), tracks = {};
+    let sources = [], turn = null, opening = null;
     const stop = function () {
-      if (source) source.stop();
-      source = null;
+      clearTimeout(turn);
+      if (opening) opening.show('dance');
+      opening = null;
+      sources.forEach(function (s) { s.stop(); });
+      sources = [];
+    };
+    const fetchTrack = function (phase) {
+      return fetch(capeFileUrl(Object.assign({}, cape, { rev: hashes[phase] }), 'cosmetics/' + cape.id + (phase === 'dance' ? '' : '__' + phase) + '.ogg'), { cache: 'force-cache' }).then(function (r) {
+        if (!r.ok) throw new Error('http_' + r.status);
+        return r.arrayBuffer();
+      }).then(function (data) {
+        return new Promise(function (done, fail) { tuneContext.decodeAudioData(data, done, fail); });
+      }).then(function (buffer) { tracks[phase] = buffer; });
+    };
+    const start = function (phase, at, loop) {
+      const gain = tuneContext.createGain(), source = tuneContext.createBufferSource();
+      gain.gain.value = 0.35;
+      source.buffer = tracks[phase];
+      source.loop = loop;
+      source.connect(gain).connect(tuneContext.destination);
+      source.start(at);
+      sources.push(source);
     };
     return {
       load: function () {
         tuneContext = tuneContext || new Context();
-        const ready = track ? null : fetch(capeFileUrl(Object.assign({}, cape, { rev: cape.music }), 'cosmetics/' + cape.id + '.ogg'), { cache: 'force-cache' }).then(function (r) {
-          if (!r.ok) throw new Error('http_' + r.status);
-          return r.arrayBuffer();
-        }).then(function (data) {
-            return new Promise(function (done, fail) { tuneContext.decodeAudioData(data, done, fail); });
-        }).then(function (buffer) { track = buffer; });
-        return Promise.all([tuneContext.resume(), ready]);
+        const wanted = ['dance', 'start', 'walk'].filter(function (p) { return hashes[p] && !tracks[p]; });
+        return Promise.all([tuneContext.resume()].concat(wanted.map(function (p) { return p === 'dance' ? fetchTrack(p) : fetchTrack(p).catch(function () {}); })));
       },
-      play: function () {
+      play: function (move, stage) {
         stop();
-        const gain = tuneContext.createGain();
-        gain.gain.value = 0.35;
-        source = tuneContext.createBufferSource();
-        source.buffer = track;
-        source.loop = true;
-        source.connect(gain).connect(tuneContext.destination);
-        source.start();
+        if (move === 'walk' && tracks.walk) return start('walk', 0, true);
+        const intro = move !== 'walk' && stage && tracks.start && stage.names.indexOf('start') !== -1 ? tracks.start.duration : 0, now = tuneContext.currentTime;
+        start('dance', now + intro, true);
+        if (!intro) return;
+        start('start', now, false);
+        opening = stage;
+        stage.show('start');
+        turn = setTimeout(function () {
+          opening = null;
+          stage.show('dance');
+        }, intro * 1000);
       },
       stop: stop
     };
@@ -1693,19 +1735,20 @@
       paint(false);
       bar.appendChild(b);
     };
+    let walking = false, playing = false;
     if (cape.walk && live) {
-      let walking = false;
       add('Walking animation', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M12.5 8.500 10.500 14l3.500 3 1 5"/><path d="M10.500 14 9 18l-3 3.500"/><path d="M12.500 8.500 8.500 10.500 7.500 14"/><path d="m12.500 8.500 2.500 3.500 3 1"/></svg>', function (paint) {
         walking = !walking;
         live.pose(wrap, walking ? 'walk' : null);
         paint(walking);
+        if (playing) tune.play(walking ? 'walk' : 'dance');
       });
     }
     if (tune) {
       let on = false;
-      add('Music', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>', function (paint, b) {
+      add(cape.sfx ? 'Sound' : 'Music', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>', function (paint, b) {
         const off = function () {
-          on = false;
+          on = playing = false;
           tune.stop();
           paint(false);
           if (hushCard === off) hushCard = null;
@@ -1717,12 +1760,13 @@
         paint(true);
         tune.load().then(function () {
           if (!on || hushCard !== off || !wrap.isConnected) return;
-          if (live) live.pose(wrap, null);
-          tune.play();
+          if (live) live.pose(wrap, walking ? 'walk' : null);
+          tune.play(walking ? 'walk' : 'dance');
+          playing = true;
         }).catch(function () {
             off();
             b.disabled = true;
-            b.title = 'Music not available here';
+            b.title = (cape.sfx ? 'Sound' : 'Music') + ' not available here';
         });
       });
     }

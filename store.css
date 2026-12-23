@@ -973,6 +973,43 @@ nav.nav-scrolled {
   margin-top: 12px;
   line-height: 1.5;
 }
+.not-yet {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255,200,92,0.34);
+  background: rgba(255,200,92,0.08);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.not-yet svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: #ffc85c;
+}
+.not-yet strong {
+  display: block;
+  font-weight: 600;
+}
+.not-yet span { opacity: 0.8; }
+.cart-not-yet {
+  margin: 12px 0 16px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255,200,92,0.34);
+  background: rgba(255,200,92,0.08);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.cart-not-yet[hidden] { display: none; }
+.cart-pay-note a { color: var(--store-accent); }
 .detail-cta-wrap {
   text-align: center;
 }

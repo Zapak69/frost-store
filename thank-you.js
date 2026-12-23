@@ -42,9 +42,13 @@
     }
     const worn = capes.filter(function (c) { return c.slot; });
     const plain = capes.filter(function (c) { return !c.slot; });
+    const equipNote = function (list) {
+      const text = Store.wearNote(list[0]);
+      return list.length > 1 ? text.replace(/^(Wear|You can't equip) it/, '$1 them') : text;
+    };
     const notes = [];
     if (plain.length) notes.push(worn.length ? 'Cloaks: ' + Store.wearNote(plain[0]).replace(/^(Equip|Put) it/, function (m, v) { return v.toLowerCase() + ' them'; }) : Store.wearNote(plain[0]));
-    if (worn.length) notes.push(plain.length ? 'Everything else: ' + Store.wearNote(worn[0]).replace('Wear it', 'wear it') : Store.wearNote(worn[0]));
+    if (worn.length) notes.push(plain.length ? 'Everything else: ' + equipNote(worn).replace(/^(Wear|You)/, function (m) { return m.toLowerCase(); }) : equipNote(worn));
     document.getElementById('successEquipNote').textContent = "It's yours forever. " + notes.join(' ');
     const first = capes[0];
     if (first && (first.preview || first.file)) {

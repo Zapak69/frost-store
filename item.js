@@ -501,7 +501,7 @@
       wrap.appendChild(btn);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
-      note.textContent = 'Free, no purchase needed. ' + Store.wearNote(cape);
+      note.textContent = 'Free, no purchase needed. ' + (Store.notWearableYet(cape) ? '' : Store.wearNote(cape));
       wrap.appendChild(note);
       return wrap;
     }
@@ -566,7 +566,7 @@
       wrap.appendChild(row);
       const note = document.createElement('div');
       note.className = 'detail-cta-note';
-      if (cape.slot) note.textContent = (loggedIn ? 'Checkout is handled securely by Whop. It unlocks right after your purchase. ' : 'Sign in with Discord first so it can be linked to your account. ') + Store.wearNote(cape) + ' Other players see it if they also use Frost on 1.21.11.';
+      if (cape.slot) note.textContent = (loggedIn ? 'Checkout is handled securely by Whop. It unlocks right after your purchase. ' : 'Sign in with Discord first so it can be linked to your account. ') + (Store.notWearableYet(cape) ? '' : Store.wearNote(cape) + ' Other players see it if they also use Frost on 1.21.11.');
       else note.textContent = loggedIn
         ? 'Checkout is handled securely by Whop. The cloak unlocks right after your purchase. Every player who uses Frost sees it on you.'
         : 'Sign in with Discord first so the cloak can be linked to your account. Every player who uses Frost sees it on you.';
@@ -745,6 +745,7 @@
       note.appendChild(tip);
       info.appendChild(note);
     }
+    if (Store.notWearableYet(cape) && cape.store && !owned) info.appendChild(Store.buildNotYet(cape));
     info.appendChild(buildCta(profile));
   }
 
@@ -942,24 +943,26 @@
     if (!tune) return;
     const toggle = document.createElement('button');
     let on = false, ready = false, waiting = true;
+    const kind = cape.sfx ? 'Sound' : 'Music';
     toggle.type = 'button';
     toggle.className = 'preview-music';
     toggle.innerHTML = MUSIC_ICON;
     const paint = function () {
       toggle.classList.toggle('on', on);
       toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-      toggle.title = on ? 'Turn the music off' : 'Dance with the music';
+      toggle.title = on ? 'Turn the ' + kind.toLowerCase() + ' off' : 'Dance with the ' + kind.toLowerCase();
       toggle.setAttribute('aria-label', toggle.title);
     };
     const play = function () {
-      stage.show(stage.move === 'walk' ? 'walk' : 'dance');
-      tune.play();
+      const move = stage.move === 'walk' ? 'walk' : 'dance';
+      stage.show(move);
+      tune.play(move, stage);
     };
     const fail = function () {
       on = waiting = false;
       paint();
       toggle.disabled = true;
-      toggle.title = 'Music not available here';
+      toggle.title = kind + ' not available here';
       toggle.setAttribute('aria-label', toggle.title);
     };
     const begin = function () {
@@ -993,6 +996,9 @@
       if (document.hidden) tune.stop();
       else play();
     });
+    stage.moved = function () {
+      if (on && ready) play();
+    };
     paint();
     previewPanel.appendChild(toggle);
     begin();
@@ -1035,7 +1041,9 @@
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', 'Emote animations');
     const play = function (name) {
+      stage.move = name;
       stage.show(name);
+      if (stage.moved) stage.moved();
       Array.from(bar.children).forEach(function (b) {
         b.classList.toggle('is-on', b.dataset.move === name);
         b.setAttribute('aria-pressed', b.dataset.move === name ? 'true' : 'false');
