@@ -337,9 +337,10 @@
                 return decoder.decode({ frameIndex: idx }).then(function (result) {
                   const image = result.image;
                   const c = document.createElement('canvas');
-                  c.width = image.displayWidth;
-                  c.height = image.displayHeight;
-                  c.getContext('2d').drawImage(image, 0, 0);
+                  const scale = Math.min(1, 512 / image.displayWidth);
+                  c.width = Math.round(image.displayWidth * scale);
+                  c.height = Math.round(image.displayHeight * scale);
+                  c.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0, c.width, c.height);
                   frames.push({ canvas: c, delay: image.duration ? Math.max(30, image.duration / 1000) : 100 });
                   image.close();
                 });
@@ -370,8 +371,9 @@
       index = (index + 1) % animFrames.length;
       try {
         const ctx = v.capeCanvas.getContext('2d');
-        ctx.clearRect(0, 0, v.capeCanvas.width, v.capeCanvas.height);
+        ctx.globalCompositeOperation = 'copy';
         ctx.drawImage(frame.canvas, 0, 0, v.capeCanvas.width, v.capeCanvas.height);
+        ctx.globalCompositeOperation = 'source-over';
         if (v.capeTexture) v.capeTexture.needsUpdate = true;
       } catch (err) {}
       animTimer = setTimeout(step, frame.delay);

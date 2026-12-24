@@ -1037,6 +1037,27 @@
       });
   }
 
+  const colorQueue = [];
+  let colorActive = 0;
+  function runColorQueue() {
+    while (colorActive < 6 && colorQueue.length) {
+      const job = colorQueue.shift();
+      colorActive++;
+      analyzeCapeColors(job.cape).then(function (list) {
+        colorActive--;
+        job.done(list);
+        runColorQueue();
+      });
+    }
+  }
+
+  function queueCapeColors(cape) {
+    return new Promise(function (resolve) {
+      colorQueue.push({ cape: cape, done: resolve });
+      runColorQueue();
+    });
+  }
+
   const capeColorMemo = {};
   function capeColors(cape) {
     if (!cape || !cape.file) return Promise.resolve([]);
@@ -1049,7 +1070,7 @@
     } catch (e) {
         cached = null;
     }
-    capeColorMemo[key] = cached ? Promise.resolve(cached) : analyzeCapeColors(cape).then(function (list) {
+    capeColorMemo[key] = cached ? Promise.resolve(cached) : queueCapeColors(cape).then(function (list) {
       try {
         const all = JSON.parse(sessionStorage.getItem('frostStoreCapeColors.v1') || '{}') || {};
         all[key] = list;

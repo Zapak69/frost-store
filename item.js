@@ -769,9 +769,10 @@
                 return decoder.decode({ frameIndex: idx }).then(function (result) {
                   const image = result.image;
                   const c = document.createElement('canvas');
-                  c.width = image.displayWidth;
-                  c.height = image.displayHeight;
-                  c.getContext('2d').drawImage(image, 0, 0);
+                  const scale = Math.min(1, 512 / image.displayWidth);
+                  c.width = Math.round(image.displayWidth * scale);
+                  c.height = Math.round(image.displayHeight * scale);
+                  c.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0, c.width, c.height);
                   frames.push({ canvas: c, delay: image.duration ? Math.max(30, image.duration / 1000) : 100 });
                   image.close();
                 });
@@ -846,8 +847,9 @@
       idx = (idx + 1) % animFrames.length;
       try {
         const ctx = viewer.capeCanvas.getContext('2d');
-        ctx.clearRect(0, 0, viewer.capeCanvas.width, viewer.capeCanvas.height);
+        ctx.globalCompositeOperation = 'copy';
         ctx.drawImage(frame.canvas, 0, 0, viewer.capeCanvas.width, viewer.capeCanvas.height);
+        ctx.globalCompositeOperation = 'source-over';
         if (viewer.capeTexture) viewer.capeTexture.needsUpdate = true;
       } catch (err) {}
       animTimer = setTimeout(step, frame.delay);
@@ -1137,9 +1139,11 @@
       }
       if (cape.slot === 'effect') buildEffectMoves(viewer, loaded[1].stage);
       viewerReady = true;
+      previewSettled();
       wearMySkin(viewer);
       startCapeAnimation(viewer);
     }).catch(function () {
+      previewSettled();
       viewerStarted = false;
       viewer = null;
       canvas.remove();
@@ -1184,15 +1188,24 @@
     });
   }
 
+  const SIMILAR_CANDIDATES = 60;
+  let previewSettled = null;
+  const previewDone = new Promise(function (resolve) { previewSettled = resolve; });
+  setTimeout(function () { previewSettled(); }, 8000);
+
   let similarCache = null;
   function findSimilar() {
     if (similarCache) return similarCache;
     const variantIds = variantList().map(function (v) { return v.id; });
-    const pool = catalogAll.filter(function (c) {
-      if (c.id === cape.id || variantIds.indexOf(c.id) !== -1 || !storeVisible(c)) return false;
+    const place = catalogAll.indexOf(cape);
+    const pool = catalogAll.map(function (c, i) { return { cape: c, distance: Math.abs(i - place) }; }).filter(function (entry) {
+      const c = entry.cape;
+      if ((c.slot || '') !== (cape.slot || '') || c.id === cape.id || variantIds.indexOf(c.id) !== -1 || !storeVisible(c)) return false;
       return cape.mature === true || c.mature !== true;
-    });
-    similarCache = Promise.all([Store.capeColors(cape)].concat(pool.map(function (c) { return Store.capeColors(c); }))).then(function (results) {
+    }).sort(function (a, b) { return a.distance - b.distance; }).slice(0, SIMILAR_CANDIDATES).map(function (entry) { return entry.cape; });
+    similarCache = previewDone.then(function () {
+      return Promise.all([Store.capeColors(cape)].concat(pool.map(function (c) { return Store.capeColors(c); })));
+    }).then(function (results) {
       const own = results[0] || [];
       return pool.map(function (c, i) {
         const colors = results[i + 1] || [];
@@ -1205,8 +1218,7 @@
         });
         if (score > 0 && Store.isPartnerCape(cape) && Store.isPartnerCape(c)) score += 1;
         if (score > 0 && !!cape.animated === !!c.animated) score += 0.5;
-        if (cape.slot && cape.slot === c.slot) score += 5;
-        else if (cape.slot && c.slot) score += 3;
+        if (cape.slot) score += 5;
         return { cape: c, score: score, time: Store.releaseTime(c) || 0 };
       }).filter(function (x) { return x.score > 0; }).sort(function (a, b) {
           return b.score - a.score || b.time - a.time;
