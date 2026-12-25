@@ -1253,7 +1253,7 @@
       const category = Store.category(cape.slot);
       document.getElementById('detailBack').href = category.href;
       document.getElementById('detailBackText').textContent = 'Back to ' + category.title.toLowerCase();
-      const drop = document.querySelector('.nav-drop-btn');
+      const drop = document.querySelector('.nav-drop-link');
       if (drop) drop.classList.add('active');
       document.querySelectorAll('.nav-links a').forEach(function (a) {
           if (a.getAttribute('href') === category.href) a.classList.add('active');

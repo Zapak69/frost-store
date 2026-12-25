@@ -49,17 +49,43 @@
   const WARDROBE_IN_ALL_VERSIONS = false;
   const WARDROBE_LIVE = false;
   const CATEGORIES = [
-    { slot: 'cloak', title: 'Cloaks', one: 'cloak', many: 'cloaks', href: '/cloaks' },
-    { slot: 'hat', title: 'Hats', one: 'hat', many: 'hats', href: '/hats' },
-    { slot: 'gloves', title: 'Gloves', one: 'pair of gloves', many: 'pairs of gloves', href: '/gloves' },
-    { slot: 'boots', title: 'Boots', one: 'pair of boots', many: 'pairs of boots', href: '/boots' },
-    { slot: 'back', title: 'Backblings', one: 'backbling', many: 'backblings', href: '/backblings' },
-    { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets' },
-    { slot: 'effect', title: 'Effects', one: 'effect', many: 'effects', href: '/effects' },
-    { slot: 'emote', title: 'Emotes', one: 'emote', many: 'emotes', href: '/emotes' }
+    { slot: 'cloak', title: 'Cloaks', one: 'cloak', many: 'cloaks', href: '/cloaks', info: 'Still or animated, on your back.', art: ['aurora', 'frost_dragon', 'galaxy'] },
+    { slot: 'hat', title: 'Hats', one: 'hat', many: 'hats', href: '/hats', info: 'Masks, crowns and everything for your head.', art: ['void_mask', 'astral_hat'] },
+    { slot: 'gloves', title: 'Gloves', one: 'pair of gloves', many: 'pairs of gloves', href: '/gloves', info: 'A matching pair for both hands.', art: ['astral_gloves'] },
+    { slot: 'boots', title: 'Boots', one: 'pair of boots', many: 'pairs of boots', href: '/boots', info: 'Footwear that stands out with every step.', art: ['winged_boots'] },
+    { slot: 'back', title: 'Backblings', one: 'backbling', many: 'backblings', href: '/backblings', info: 'Wings, weapons and backpacks.', art: ['void_wings', 'astral_wings'] },
+    { slot: 'pet', title: 'Pets', one: 'pet', many: 'pets', href: '/pets', info: 'Small companions that follow you around.', art: ['pet_red_panda'] },
+    { slot: 'effect', title: 'Effects', one: 'effect', many: 'effects', href: '/effects', info: 'Auras and trails around your player.', art: ['cobra_snake'] },
+    { slot: 'emote', title: 'Emotes', one: 'emote', many: 'emotes', href: '/emotes', info: 'Dances and moves, many with music.', art: ['disco'] }
   ];
   function category(slot) {
       return CATEGORIES.find(function (c) { return c.slot === (slot || 'cloak'); }) || CATEGORIES[0];
+  }
+  function categoryItems(catalog, slot) {
+    return catalog.filter(function (cape) {
+      if ((cape.slot || 'cloak') !== slot) return false;
+      if (comingSoon(cape)) return true;
+      if (!cape.store || cape.store.subscription || cape.mature === true || isStoreHidden(cape)) return false;
+      const limited = limitedInfo(cape);
+      return !(limited && !limited.active);
+    });
+  }
+  function categoryArt(cat, items, popularity) {
+    const art = document.createElement('span');
+    art.className = 'category-art category-art--' + cat.slot;
+    const pick = cat.art.map(function (id) { return items.find(function (c) { return c.id === id; }); }).find(Boolean) || items.filter(function (c) { return c.store && !c.animated; }).sort(function (a, b) {
+        return (popularity[b.id] || 0) - (popularity[a.id] || 0) || (releaseTime(b) || 0) - (releaseTime(a) || 0);
+    })[0] || items[0];
+    if (!pick) return art;
+    const img = pick.slot ? cosmeticImage(pick, '') : document.createElement('img');
+    img.alt = '';
+    if (!pick.slot) renderCapePreview(pick).then(function (url) { img.src = url; }).catch(function () {});
+    art.appendChild(img);
+    return art;
+  }
+  function categoryCount(items) {
+    const ready = items.filter(function (c) { return c.store; }).length;
+    return ready ? ready + ' in the store' : 'Coming soon';
   }
   function comingSoon(cape) {
       return !!cape && !cape.store && cape.hidden !== true && cape.tag === 'locked' && /^coming soon$/i.test(String(cape.lockText || '').trim());
@@ -1184,6 +1210,9 @@
       });
     },
     categories: CATEGORIES,
+    categoryItems: categoryItems,
+    categoryArt: categoryArt,
+    categoryCount: categoryCount,
     category: category,
     comingSoon: comingSoon,
     wearNote: wearNote,

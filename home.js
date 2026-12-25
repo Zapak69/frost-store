@@ -4,7 +4,6 @@
   const Store = window.FrostStore;
   const shelves = document.getElementById('homeShelves');
   const SHELF_SIZE = 14;
-  const ART = { cloak: ['aurora', 'frost_dragon', 'galaxy'], hat: ['void_mask', 'astral_hat'], gloves: ['astral_gloves'], boots: ['winged_boots'], back: ['void_wings', 'astral_wings'], pet: ['pet_red_panda'], effect: ['cobra_snake'], emote: ['disco'] };
   let catalog = null;
   let popularity = {};
 
@@ -12,10 +11,6 @@
     if (!cape.store || cape.store.subscription || cape.mature === true || Store.isStoreHidden(cape)) return false;
     const limited = Store.limitedInfo(cape);
     return !(limited && !limited.active);
-  }
-
-  function slotOf(cape) {
-      return cape.slot || 'cloak';
   }
 
   function byNewest(a, b) {
@@ -27,36 +22,21 @@
     return catalog.indexOf(b) - catalog.indexOf(a);
   }
 
-  function artPick(slot, items) {
-    const wanted = ART[slot].map(function (id) { return items.find(function (c) { return c.id === id; }); }).find(Boolean);
-    return wanted || items.filter(function (c) { return c.store && !c.animated; }).sort(function (a, b) { return (popularity[b.id] || 0) - (popularity[a.id] || 0) || byNewest(a, b); })[0] || items[0];
-  }
-
   function renderCategories() {
     row.innerHTML = '';
     Store.categories.forEach(function (cat) {
-      const items = catalog.filter(function (c) { return slotOf(c) === cat.slot && (onSale(c) || Store.comingSoon(c)); });
-      const ready = items.filter(function (c) { return c.store; });
+      const items = Store.categoryItems(catalog, cat.slot);
       const tile = document.createElement('a');
       tile.className = 'category-tile';
       tile.href = cat.href;
-      const art = document.createElement('span');
-      art.className = 'category-art category-art--' + cat.slot;
-      const pick = artPick(cat.slot, items);
-      if (pick) {
-        const img = pick.slot ? Store.cosmeticImage(pick, '') : document.createElement('img');
-        img.alt = '';
-        if (!pick.slot) Store.previewImage(pick).then(function (url) { img.src = url; }).catch(function () {});
-        art.appendChild(img);
-      }
-      tile.appendChild(art);
+      tile.appendChild(Store.categoryArt(cat, items, popularity));
       const name = document.createElement('span');
       name.className = 'category-name';
       name.textContent = cat.title;
       tile.appendChild(name);
       const count = document.createElement('span');
       count.className = 'category-count';
-      count.textContent = ready.length ? ready.length + ' in the store' : 'Coming soon';
+      count.textContent = Store.categoryCount(items);
       tile.appendChild(count);
       row.appendChild(tile);
     });
