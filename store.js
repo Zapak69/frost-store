@@ -47,7 +47,7 @@
     return CAPES_BASE + String(f).split('/').map(encodeURIComponent).join('/') + (cape && cape.rev ? '?v=' + encodeURIComponent(cape.rev) : '');
   }
   const WARDROBE_IN_ALL_VERSIONS = false;
-  const WARDROBE_LIVE = false;
+  const WARDROBE_LIVE = true;
   const CATEGORIES = [
     { slot: 'cloak', title: 'Cloaks', one: 'cloak', many: 'cloaks', href: '/cloaks', info: 'Still or animated, on your back.', art: ['aurora', 'frost_dragon', 'galaxy'] },
     { slot: 'hat', title: 'Hats', one: 'hat', many: 'hats', href: '/hats', info: 'Masks, crowns and everything for your head.', art: ['void_mask', 'astral_hat'] },
@@ -64,7 +64,7 @@
   function categoryItems(catalog, slot) {
     return catalog.filter(function (cape) {
       if ((cape.slot || 'cloak') !== slot) return false;
-      if (comingSoon(cape)) return true;
+      if (comingSoon(cape) || eventInfo(cape)) return true;
       if (!cape.store || cape.store.subscription || cape.mature === true || isStoreHidden(cape)) return false;
       const limited = limitedInfo(cape);
       return !(limited && !limited.active);
@@ -89,6 +89,11 @@
   }
   function comingSoon(cape) {
       return !!cape && !cape.store && cape.hidden !== true && cape.tag === 'locked' && /^coming soon$/i.test(String(cape.lockText || '').trim());
+  }
+  function eventInfo(cape) {
+    const event = cape && !cape.store && cape.hidden !== true ? cape.event : null;
+    const until = event ? new Date(event.until).getTime() : NaN;
+    return until > Date.now() ? { until: until, label: event.label || 'Event', text: event.text || '' } : null;
   }
   function notWearableYet(cape) {
       return !!(cape && cape.slot) && !WARDROBE_LIVE;
@@ -1215,6 +1220,7 @@
     categoryCount: categoryCount,
     category: category,
     comingSoon: comingSoon,
+    eventInfo: eventInfo,
     wearNote: wearNote,
     notWearableYet: notWearableYet,
     buildNotYet: buildNotYet,
@@ -1316,7 +1322,7 @@
   }
 
   function collectionActive(col) {
-    if (!col || !col.id || col.hidden === true || !Array.isArray(col.capes) || !col.capes.length) return false;
+    if (!col || !col.id || (col.hidden === true && !col.event) || !Array.isArray(col.capes) || !col.capes.length) return false;
     const now = Date.now();
     if (col.limitedUntil && !(new Date(col.limitedUntil).getTime() > now)) return false;
     if (col.releaseDate && new Date(col.releaseDate).getTime() > now) return false;
@@ -1448,7 +1454,7 @@
       const price = Math.round((leftSum - Math.round(leftSum * rate * 100) / 100) * 100) / 100;
       meta.textContent = 'You own ' + ownedPaid + ' of ' + paid.length + ' · complete for €' + price.toFixed(2);
     } else {
-      meta.textContent = countLabel(capes) + (capes.some(comingSoon) ? ' · Coming soon' : '') + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
+      meta.textContent = countLabel(capes) + (capes.some(comingSoon) ? ' · Coming soon' : '') + (capes.some(eventInfo) ? ' · ' + eventInfo(capes.find(eventInfo)).label : '') + (bundleLabel(col) ? ' · ' + bundleLabel(col) : '');
     }
     text.appendChild(meta);
     body.appendChild(text);
@@ -1468,6 +1474,7 @@
   function priceValue(cape) {
     const store = cape.store || {};
     if (typeof store.price === 'number') return store.price;
+    if (eventInfo(cape)) return 0;
     return plannedPrice(cape) || Infinity;
   }
 
@@ -1490,6 +1497,8 @@
       const sale = salePrice(cape);
       return { text: '€' + store.price.toFixed(2), cls: store.checkout ? (sale ? 'pill-sale' : '') : 'pill-soon', original: sale && store.checkout ? '€' + sale.original.toFixed(2) : null, percent: sale ? sale.percent : 0 };
     }
+    const event = eventInfo(cape);
+    if (event) return { text: event.label, cls: 'pill-free' };
     const planned = plannedPrice(cape);
     return { text: planned ? '€' + planned.toFixed(2) + ' · Soon' : 'Coming soon', cls: 'pill-soon' };
   }

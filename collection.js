@@ -122,6 +122,21 @@
     box.appendChild(note);
   }
 
+  function renderEventBox(event) {
+    const title = document.createElement('div');
+    title.className = 'bundle-title';
+    title.textContent = event.label;
+    box.appendChild(title);
+    const sub = document.createElement('p');
+    sub.className = 'bundle-note';
+    sub.textContent = Store.countLabel(capes) + ' in one free set';
+    box.appendChild(sub);
+    const note = document.createElement('p');
+    note.className = 'bundle-hint';
+    note.textContent = event.text;
+    box.appendChild(note);
+  }
+
   function renderBox(profile) {
     const paid = capes.filter(Store.isCartable);
     const fullSum = paid.reduce(function (s, c) { return s + Number(c.store.price); }, 0);
@@ -141,6 +156,8 @@
       badgeHost().appendChild(badge);
       return;
     }
+    const event = capes.map(Store.eventInfo).find(Boolean);
+    if (event) return renderEventBox(event);
     const soon = capes.filter(Store.comingSoon);
     if (soon.length) return renderSoonBox(soon);
     const title = document.createElement('div');
@@ -247,7 +264,7 @@
     const catalog = Array.isArray(res[1]) ? res[1] : [];
     col = res[0].find(function (c) { return c.id === id; });
     if (!col || !Store.collectionActive(col)) return showNotFound();
-    capes = col.capes.map(function (cid) { return catalog.find(function (c) { return c.id === cid && (c.store || Store.comingSoon(c)); }); }).filter(Boolean);
+    capes = col.capes.map(function (cid) { return catalog.find(function (c) { return c.id === cid && (c.store || Store.comingSoon(c) || Store.eventInfo(c)); }); }).filter(Boolean);
     if (!capes.length) return showNotFound();
     document.title = (col.name || col.id) + ' | Frost Store';
     page.removeAttribute('aria-busy');

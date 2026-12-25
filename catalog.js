@@ -86,7 +86,7 @@
   function storeCapes() {
     return (catalog || []).filter(function (cape) {
       if ((cape.slot || 'cloak') !== SLOT) return false;
-      if (Store.comingSoon(cape)) return true;
+      if (Store.comingSoon(cape) || Store.eventInfo(cape)) return true;
       if (!cape.store || cape.store.subscription || Store.isStoreHidden(cape)) return false;
       const limited = Store.limitedInfo(cape);
       return !(limited && !limited.active);
@@ -94,7 +94,7 @@
   }
 
   function isFree(cape) {
-    return cape.store && (cape.store.price === 0 || cape.store.price === 'free');
+    return !!Store.eventInfo(cape) || (cape.store && (cape.store.price === 0 || cape.store.price === 'free'));
   }
 
   function stylesOf(cape) {

@@ -364,6 +364,8 @@
       const sale = store.checkout ? Store.salePrice(cape) : null;
       return { text: '€' + store.price.toFixed(2), pill: null, original: sale ? '€' + sale.original.toFixed(2) : null, percent: sale ? sale.percent : 0 };
     }
+    const event = Store.eventInfo(cape);
+    if (event) return { text: event.label, pill: 'pill-free', keepCase: true };
     const planned = Store.plannedPrice(cape);
     if (planned) return { text: '€' + planned.toFixed(2), pill: null };
     return { text: 'Coming soon', pill: 'pill-soon' };
@@ -477,6 +479,20 @@
       return wrap;
     }
     if (limited && limited.free) return buildLimitedCta(wrap, profile, limited);
+    const event = Store.eventInfo(cape);
+    if (event) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'detail-cta cta-disabled';
+      btn.disabled = true;
+      btn.textContent = event.label;
+      wrap.appendChild(btn);
+      const note = document.createElement('div');
+      note.className = 'detail-cta-note';
+      note.textContent = event.text;
+      wrap.appendChild(note);
+      return wrap;
+    }
     if (store.subscription) {
       const isAnnual = store.subscription === 'annual';
       const btn = document.createElement('a');
@@ -1175,7 +1191,7 @@
   });
 
   function storeVisible(c) {
-    if (Store.comingSoon(c)) return true;
+    if (Store.comingSoon(c) || Store.eventInfo(c)) return true;
     if (!c || !c.store || c.store.subscription || Store.isStoreHidden(c)) return false;
     const limited = Store.limitedInfo(c);
     return !(limited && !limited.active);
@@ -1244,7 +1260,7 @@
       const catalog = Array.isArray(data) ? data : [];
       catalogAll = catalog;
       cape = catalog.find(function (c) {
-          return c.id === capeId && (c.store || c.boost === true || Store.comingSoon(c));
+          return c.id === capeId && (c.store || c.boost === true || Store.comingSoon(c) || Store.eventInfo(c));
       }) || null;
       if (!cape) {
         showNotFound();

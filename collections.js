@@ -1,6 +1,22 @@
 (function () {
   const Store = window.FrostStore;
   const grid = document.getElementById('collectionGrid');
+  const search = document.getElementById('collectionSearch');
+  const count = document.getElementById('collectionCount');
+  const empty = document.createElement('div');
+  empty.className = 'store-empty';
+  empty.textContent = 'No collection matches your search.';
+  let cards = [];
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    const shown = cards.filter(function (entry) {
+      entry.card.hidden = entry.text.indexOf(query) === -1;
+      return !entry.card.hidden;
+    }).length;
+    empty.hidden = shown > 0;
+    count.textContent = shown + (shown === 1 ? ' collection' : ' collections');
+  }
+  search.addEventListener('input', filter);
   Promise.all([
     Store.loadCollections(),
     Store.fetchJsonWithRetry(Store.capesJsonUrl, { cache: 'no-store' }, 2).catch(function () { return []; })
@@ -21,9 +37,14 @@
         grid.innerHTML = '<div class="store-empty">No collections right now. Check back soon.</div>';
         return;
       }
-      list.forEach(function (col) {
-          grid.appendChild(Store.buildCollectionCard(col, catalog, profile));
+      cards = list.map(function (col) {
+        const card = Store.buildCollectionCard(col, catalog, profile);
+        const items = Store.collectionCapes(col, catalog).map(function (c) { return c.name || c.id; });
+        grid.appendChild(card);
+        return { card: card, text: [col.name || col.id].concat(items).join('\n').toLowerCase() };
       });
+      grid.appendChild(empty);
+      filter();
     });
   });
 })();

@@ -103,7 +103,9 @@
     const limited = open.filter(function (c) { return Store.limitedInfo(c); }).sort(function (a, b) { return Store.limitedInfo(a).until - Store.limitedInfo(b).until; });
     const worn = open.filter(function (c) { return popularity[c.id] > 0; }).sort(function (a, b) { return popularity[b.id] - popularity[a.id]; });
     const free = open.filter(function (c) { return c.store.price === 0 || c.store.price === 'free'; }).sort(byNewest);
+    const gifts = catalog.filter(function (c) { return Store.eventInfo(c) && !Store.isOwned(c, profile); });
     const list = [
+      { title: gifts.length ? Store.eventInfo(gifts[0]).label : '', items: gifts },
       { title: 'New arrivals', items: open.slice().sort(byNewest) },
       { title: 'Limited time', items: limited },
       { title: 'Coming soon', items: mixed(catalog.filter(Store.comingSoon).reverse()) },
